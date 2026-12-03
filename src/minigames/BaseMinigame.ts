@@ -7,6 +7,7 @@ import { state } from '../core/GameState';
 import { MINIGAMES, TWIST_HOW_TO } from '../data/minigames';
 import { LORE } from '../data/lore';
 import type { HintLevel, Level, MinigameFailReason, MinigameLaunchData } from '../core/types';
+import { drawThorvaldPreviewStrip, drawTutorialPreview, TUTORIAL_PREVIEW_WIDTH } from './tutorialPreview';
 
 const HEADER_H = 44;
 const FOOTER_H = 28;
@@ -168,61 +169,58 @@ export abstract class BaseMinigame extends Phaser.Scene {
     const top = p.y + HEADER_H;
     const bottom = p.y + p.h - FOOTER_H;
     const left = p.x + 24;
-    const wrap = p.w - 48;
-    const objects: Phaser.GameObjects.GameObject[] = [];
-    const add = <T extends Phaser.GameObjects.GameObject>(o: T): T => {
-      objects.push(o);
-      return o;
-    };
+    const right = p.x + p.w - 24;
+    const overlay = this.add.container(0, 0).setDepth(40);
 
     if (!state.paused) {
       state.setPaused(true);
       this.holdingClock = true;
     }
 
-    const bg = add(this.add.rectangle(p.x + 2, top, p.w - 4, bottom - top, COLORS.panel, 1).setOrigin(0).setDepth(40));
-    bg.setInteractive({ useHandCursor: true });
+    const bg = this.add.rectangle(p.x + 2, top, p.w - 4, bottom - top, COLORS.panel)
+      .setOrigin(0)
+      .setInteractive({ useHandCursor: true });
+    overlay.add(bg);
 
     const def = MINIGAMES[this.mg.key];
     const showGame = unseen.includes(this.mg.key);
-    let y = top + 14;
-    add(pixelText(this, left, y, showGame ? 'FØRSTE GANG? SLIK GJØR DU DET:' : 'NY VRI!', 14, CSS.warn).setDepth(41));
-    y += 30;
+    const showTwist = unseen.includes('twist:thorvald');
+    const combined = showGame && showTwist;
+    const previewX = right - TUTORIAL_PREVIEW_WIDTH;
+    const bodyY = top + (combined ? 66 : 83);
+    overlay.add(pixelText(this, left, top + 14, showGame ? 'FØRSTE GANG? SLIK SPILLER DU' : 'THORVALD-VRI', 14, CSS.warn));
+    overlay.add(termText(this, left, top + 37, showGame ? def.description : 'Bruk ChatGPT mens Thorvald ser bort.', 24, CSS.ink));
 
-    // The one-line joke about this minigame. Left out when the Thorvald block also has to fit.
-    if (showGame && !unseen.includes('twist:thorvald')) {
-      const flavor = add(termText(this, left, y - 4, `// ${LORE.minigames[this.mg.key].flavor}`, 20, CSS.comment).setWordWrapWidth(wrap).setDepth(41));
-      y += flavor.height + 2;
+    let y = bodyY + 5;
+    const steps = showGame ? def.howTo : TWIST_HOW_TO;
+    steps.forEach((line, index) => {
+      const step = termText(this, left + 32, y, line, 20, CSS.code).setWordWrapWidth(previewX - left - 50);
+      overlay.add([
+        this.add.rectangle(left, y, 22, 22, COLORS.panelLight).setOrigin(0),
+        termText(this, left + 11, y, String(index + 1), 20, CSS.accent).setOrigin(0.5, 0),
+        step,
+      ]);
+      y += step.height + 8;
+    });
+    drawTutorialPreview(this, overlay, previewX, bodyY, showGame ? this.mg.key : 'thorvald');
+    if (combined) {
+      drawThorvaldPreviewStrip(this, overlay, left, bottom - 102, right - left);
+    } else if (showGame) {
+      const flavor = LORE.minigames[this.mg.key].flavor;
+      overlay.add(termText(this, left, bottom - 76, `// ${flavor}`, 20, CSS.comment));
     }
 
-    if (showGame) {
-      const goal = add(termText(this, left, y, `Mål: ${def.description}`, 24, CSS.ink).setWordWrapWidth(wrap).setDepth(41));
-      y += goal.height + 10;
-      def.howTo.forEach((line, i) => {
-        const t = add(termText(this, left, y, `${i + 1}. ${line}`, 21, CSS.code).setWordWrapWidth(wrap).setDepth(41));
-        y += t.height + 4;
-      });
-      y += 8;
-    }
-
-    if (unseen.includes('twist:thorvald')) {
-      add(pixelText(this, left, y, 'THORVALD-VRI: CHATGPT HJELPER', 12, CSS.bad).setDepth(41));
-      y += 22;
-      for (const line of TWIST_HOW_TO) {
-        const t = add(termText(this, left, y, `· ${line}`, 21, CSS.code).setWordWrapWidth(wrap).setDepth(41));
-        y += t.height + 2;
-      }
-    }
-
-    add(
-      termText(this, p.x + p.w / 2, bottom - 52, 'Klokka står stille til du starter.', 20, CSS.muted)
-        .setOrigin(0.5, 0)
-        .setDepth(41),
-    );
-    const go = add(
-      pixelText(this, p.x + p.w / 2, bottom - 26, 'ENTER / SPACE / KLIKK: START', 14, CSS.accent).setOrigin(0.5, 0).setDepth(41),
-    );
-    this.tweens.add({ targets: go, alpha: 0.35, duration: 520, yoyo: true, repeat: -1 });
+    const buttonW = 278;
+    overlay.add([
+      this.add.rectangle(left, bottom - 44, right - left, 1, COLORS.border).setOrigin(0),
+      this.add.rectangle(left + 1, bottom - 28, 3, 13, COLORS.muted).setOrigin(0),
+      this.add.rectangle(left + 7, bottom - 28, 3, 13, COLORS.muted).setOrigin(0),
+      termText(this, left + 20, bottom - 31, 'Klokka står stille til du starter.', 20, CSS.muted),
+      this.add.rectangle(right - buttonW, bottom - 37, buttonW, 32, COLORS.panelLight).setOrigin(0)
+        .setStrokeStyle(1, COLORS.accent),
+      pixelText(this, right - buttonW + 11, bottom - 27, 'START', 12, CSS.accent),
+      termText(this, right - 11, bottom - 30, 'Enter / Space / klikk', 18, CSS.ink).setOrigin(1, 0),
+    ]);
 
     let done = false;
     const kb = this.input.keyboard;
@@ -235,8 +233,7 @@ export abstract class BaseMinigame extends Phaser.Scene {
       done = true;
       kb?.off('keydown', onKey);
       for (const k of unseen) state.tutorialsSeen.add(k);
-      this.tweens.killTweensOf(go);
-      for (const o of objects) o.destroy();
+      overlay.destroy();
       this.releaseClock();
       Audio.sfx('select');
       // Build the game a moment later so the key or click that closed the tutorial

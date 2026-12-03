@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { BaseMinigame } from './BaseMinigame';
+import { createSpaceShooterTextures } from './spaceShooterSprites';
 import { COLORS, CSS, termText } from '../ui/theme';
 import { Audio } from '../audio/Audio';
 import { MINIGAMES } from '../data/minigames';
@@ -22,7 +23,6 @@ const TUNING: Record<1 | 2 | 3, LevelTuning> = {
 };
 
 const REF_FIELD_H = 258;
-const PX = 3; // pixel size of ship/bug sprites
 const SHIP_SPEED = 360;
 const BULLET_SPEED = 470;
 const FIRE_COOLDOWN = 0.17;
@@ -49,58 +49,6 @@ const BUG_NAMES = [
   'flaky test',
   '"funker på min maskin"',
 ];
-
-const SHIP_MAP = [
-  '.....X.....',
-  '....XAX....',
-  '....XAX....',
-  '...XXXXX...',
-  '.X.XXXXX.X.',
-  'XXXXXXXXXXX',
-  'XXX.XXX.XXX',
-  'X...F.F...X',
-];
-
-// Top-down beetles (literal software bugs): antennae, head with eyes, a shell
-// split down the middle (D) and six legs that alternate between the two frames.
-const BUG_MAPS = [
-  [
-    '.X.......X.',
-    '..X.....X..',
-    '...XXXXX...',
-    'X.XXEXEXX.X',
-    '.XXXXXXXXX.',
-    'X.XXXDXXX.X',
-    '.XXXXDXXXX.',
-    'X.XXXDXXX.X',
-    '...XXXXX...',
-  ],
-  [
-    '..X.....X..',
-    '.X.......X.',
-    '...XXXXX...',
-    '.XXXEXEXXX.',
-    'X.XXXXXXX.X',
-    '.XXXXDXXXX.',
-    'X.XXXDXXX.X',
-    '.XXXXDXXXX.',
-    '...XXXXX...',
-  ],
-];
-
-const BOOM_MAP = [
-  'W...Y...W',
-  '.W..Y..W.',
-  '..WYYYW..',
-  '..YYWYY..',
-  'YYYWWWYYY',
-  '..YYWYY..',
-  '..WYYYW..',
-  '.W..Y..W.',
-  'W...Y...W',
-];
-
-const BULLET_MAP = ['X', 'X', 'W', 'W', 'X'];
 
 interface Bug {
   img: Phaser.GameObjects.Image;
@@ -193,7 +141,7 @@ export class SpaceShooterMinigame extends BaseMinigame {
     this.lineFlash = 0;
     this.hintShown = false;
 
-    this.makeTextures();
+    createSpaceShooterTextures(this);
 
     const c = this.content;
     const hudH = 24;
@@ -253,33 +201,6 @@ export class SpaceShooterMinigame extends BaseMinigame {
     this.ship = this.add.image(this.shipX, this.shipY, 'ss-ship').setDepth(5);
 
     this.setupInput();
-  }
-
-  // ------------------------------------------------------------------ textures
-
-  private makeTextures(): void {
-    this.pixelTexture('ss-ship', SHIP_MAP, PX, { X: COLORS.accent, A: COLORS.ink, F: COLORS.warn });
-    // Texture keys carry a version suffix so a hot reload never reuses an old sprite.
-    this.pixelTexture('ss-bug2-n-0', BUG_MAPS[0], PX, { X: COLORS.bad, E: COLORS.ink, D: 0x7a1f24 });
-    this.pixelTexture('ss-bug2-n-1', BUG_MAPS[1], PX, { X: COLORS.bad, E: COLORS.ink, D: 0x7a1f24 });
-    this.pixelTexture('ss-bug2-z-0', BUG_MAPS[0], PX, { X: COLORS.warn, E: COLORS.bad, D: 0x8a5a12 });
-    this.pixelTexture('ss-bug2-z-1', BUG_MAPS[1], PX, { X: COLORS.warn, E: COLORS.bad, D: 0x8a5a12 });
-    this.pixelTexture('ss-bullet', BULLET_MAP, 2, { X: COLORS.good, W: COLORS.ink });
-    this.pixelTexture('ss-boom', BOOM_MAP, PX, { Y: COLORS.warn, W: COLORS.ink });
-  }
-
-  private pixelTexture(key: string, map: string[], px: number, palette: Record<string, number>): void {
-    if (this.textures.exists(key)) return;
-    const g = this.add.graphics();
-    map.forEach((row, y) => {
-      for (let x = 0; x < row.length; x++) {
-        const col = palette[row[x]];
-        if (col === undefined) continue;
-        g.fillStyle(col, 1).fillRect(x * px, y * px, px, px);
-      }
-    });
-    g.generateTexture(key, map[0].length * px, map.length * px);
-    g.destroy();
   }
 
   // ------------------------------------------------------------------ input
@@ -386,7 +307,7 @@ export class SpaceShooterMinigame extends BaseMinigame {
       const step = SHIP_SPEED * 1.3 * dt;
       this.shipX += Math.abs(d) <= step ? d : Math.sign(d) * step;
     }
-    const half = (SHIP_MAP[0].length * PX) / 2;
+    const half = this.ship.width / 2;
     this.shipX = Phaser.Math.Clamp(this.shipX, this.fieldL + half, this.fieldR - half);
     this.ship.x = Math.round(this.shipX);
     this.ship.y = this.shipY + (Math.sin(this.elapsed * 6) > 0 ? 0 : 1);
