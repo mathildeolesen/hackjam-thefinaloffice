@@ -1,0 +1,89 @@
+<!doctype html>
+<!--
+  Records the game's own music and sound effects for the trailer. Everything the
+  game sends to the speakers is also sent to a recorder, clip by clip, and posted
+  to the local frame server as .webm files. Runs in real time (about a minute).
+-->
+<html lang="nb">
+  <head>
+    <meta charset="utf-8" />
+    <title>The Final Office: lydopptak</title>
+  </head>
+  <body>
+    <script type="module">
+      const SERVER = 'http://127.0.0.1:5299';
+      const post = (path, body) => fetch(SERVER + path, { method: 'POST', body });
+      const log = (m) => post('/log', String(m));
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      window.addEventListener('error', (e) => log('FEIL: ' + e.message));
+      window.addEventListener('unhandledrejection', (e) => log('FEIL: ' + ((e.reason && e.reason.stack) || e.reason)));
+
+      // Tap: whatever is connected to the speakers is also connected to a recorder input.
+      let tap = null;
+      let tapCtx = null;
+      const connect = AudioNode.prototype.connect;
+      AudioNode.prototype.connect = function (dest, ...rest) {
+        const result = connect.call(this, dest, ...rest);
+        if (dest instanceof AudioDestinationNode) {
+          if (!tap) {
+            tapCtx = this.context;
+            tap = tapCtx.createMediaStreamDestination();
+          }
+          connect.call(this, tap);
+        }
+        return result;
+      };
+
+      const { Audio } = await import('/src/audio/Audio.ts');
+      // The game waits for a click or key before it makes sound.
+      Audio.init();
+      window.dispatchEvent(new Event('pointerdown'));
+      for (let i = 0; i < 40 && !(tapCtx && tapCtx.state === 'running'); i++) {
+        await sleep(100);
+        window.dispatchEvent(new Event('pointerdown'));
+      }
+      await log(`lyd: kontekst ${tapCtx ? tapCtx.state : 'mangler'}, ${tapCtx ? tapCtx.sampleRate : 0} Hz`);
+
+      async function record(name, seconds, start, during) {
+        const rec = new MediaRecorder(tap.stream, { mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 256000 });
+        const chunks = [];
+        rec.ondataavailable = (e) => chunks.push(e.data);
+        const stopped = new Promise((r) => (rec.onstop = r));
+        rec.start();
+        await sleep(150);
+        start();
+        const t0 = performance.now();
+        while (performance.now() - t0 < seconds * 1000) {
+          if (during) during((performance.now() - t0) / 1000);
+          await sleep(50);
+        }
+        rec.stop();
+        await stopped;
+        await post(`/file/${name}.webm`, new Blob(chunks, { type: 'audio/webm' }));
+      }
+
+      if (tapCtx && tapCtx.state === 'running') {
+        // The work theme, from calm to panic, the way a day in the game goes.
+        Audio.setIntensity(0.3);
+        await record('music_office', 28, () => Audio.playMusic('office'), (t) => Audio.setIntensity(Math.min(1, 0.3 + (0.7 * t) / 18)));
+        Audio.stopMusic();
+        await sleep(500);
+        await record('music_menu', 9, () => Audio.playMusic('menu'));
+        Audio.stopMusic();
+        await sleep(500);
+        await record('music_gameover', 6, () => Audio.playMusic('gameover'));
+        Audio.stopMusic();
+        await sleep(500);
+        await record('music_daywon', 4, () => Audio.playMusic('daywon'));
+        Audio.stopMusic();
+        await sleep(500);
+        for (const name of ['blip', 'select', 'success', 'fail', 'pickup', 'caught', 'talk', 'event', 'hide', 'shoot', 'explode', 'tick', 'error']) {
+          await record(`game_${name}`, 1.4, () => Audio.sfx(name));
+          await sleep(120);
+        }
+      }
+      await post('/done', 'ok');
+      document.title = 'done';
+    </script>
+  </body>
+</html>

@@ -1,0 +1,25 @@
+<!doctype html>
+<!--
+  Trailer renderer. Not part of the game build: Vite only serves this page in dev.
+  It runs the real game frame by frame on a controlled clock and posts 1920x1080
+  frames to a small local server (see trailer/README.md).
+-->
+<html lang="nb">
+  <head>
+    <meta charset="utf-8" />
+    <title>The Final Office: trailer</title>
+    <style>
+      html, body { margin: 0; background: #000; overflow: hidden; }
+      /* The game draws here at its native 960x540; the trailer is composed on #out. */
+      #game { position: absolute; left: 0; top: 0; width: 960px; height: 540px; opacity: 0; pointer-events: none; }
+      #out { position: absolute; left: 0; top: 0; width: 960px; height: 540px; }
+      #err { position: fixed; left: 0; top: 0; margin: 0; padding: 4px; color: #fff; background: #c00; font: 12px monospace; z-index: 9; display: none; }
+    </style>
+  </head>
+  <body>
+    <div id="game"></div>
+    <canvas id="out" width="1920" height="1080"></canvas>
+    <pre id="err"></pre>
+    <script type="module" src="./director.js"></script>
+  </body>
+</html>

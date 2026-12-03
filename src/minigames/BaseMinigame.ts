@@ -308,8 +308,12 @@ export abstract class BaseMinigame extends Phaser.Scene {
     if (this.finished) return;
     this.finished = true;
     if (this.input.keyboard) this.input.keyboard.enabled = false;
-    this.twist?.destroy();
-    this.twist = null;
+    // Caught by Thorvald: his strip stays up, frozen on the angry face, until the
+    // scene closes (the shutdown handler removes it). Otherwise it goes right away.
+    if (reason !== 'caught') {
+      this.twist?.destroy();
+      this.twist = null;
+    }
 
     const p = LAYOUT.minigamePanel;
     const label = success
