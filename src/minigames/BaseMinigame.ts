@@ -3,6 +3,8 @@ import { GAME_HEIGHT, GAME_WIDTH, LAYOUT } from '../config';
 import { COLORS, CSS, pixelText, termText } from '../ui/theme';
 import { Audio } from '../audio/Audio';
 import { ThorvaldTwist } from './ThorvaldTwist';
+import { state } from '../core/GameState';
+import { MINIGAMES, TWIST_HOW_TO } from '../data/minigames';
 import type { HintLevel, Level, MinigameFailReason, MinigameLaunchData } from '../core/types';
 
 const HEADER_H = 44;
@@ -34,6 +36,10 @@ export abstract class BaseMinigame extends Phaser.Scene {
   private timerFill!: Phaser.GameObjects.Rectangle;
   private timerWidth = 0;
   private twist: ThorvaldTwist | null = null;
+  /** False while the first-time tutorial is up: no timer, no game. */
+  private started = false;
+  /** True while this scene holds the day clock for its tutorial. */
+  private holdingClock = false;
 
   /** Title shown in the header. */
   protected abstract readonly title: string;
@@ -63,6 +69,8 @@ export abstract class BaseMinigame extends Phaser.Scene {
     this.finished = false;
     this.hintsTaken = 0;
     this.twist = null;
+    this.started = false;
+    this.holdingClock = false;
   }
 
   create(): void {
@@ -98,6 +106,20 @@ export abstract class BaseMinigame extends Phaser.Scene {
     const twistH = this.mg.twist === 'thorvald' ? TWIST_STRIP_H : 0;
     this.content = new Phaser.Geom.Rectangle(p.x + 16, p.y + HEADER_H + 10, p.w - 32, p.h - HEADER_H - FOOTER_H - 20 - twistH);
 
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.twist?.destroy();
+      this.twist = null;
+      this.releaseClock();
+    });
+
+    const unseen = this.tutorialKeys().filter((k) => !state.tutorialsSeen.has(k));
+    if (unseen.length > 0) this.showTutorial(unseen);
+    else this.begin();
+  }
+
+  /** Starts the actual game: the twist strip, the subclass's build() and the timer. */
+  private begin(): void {
+    const p = LAYOUT.minigamePanel;
     if (this.mg.twist === 'thorvald') {
       const area = new Phaser.Geom.Rectangle(p.x + 8, this.content.bottom + 6, p.w - 16, TWIST_STRIP_H - 8);
       this.twist = new ThorvaldTwist({
@@ -109,17 +131,111 @@ export abstract class BaseMinigame extends Phaser.Scene {
         onCaught: () => this.lose('caught'),
       });
     }
-
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      this.twist?.destroy();
-      this.twist = null;
-    });
-
     this.build();
+    this.started = true;
+  }
+
+  // ---------------------------------------------------------------- tutorial
+
+  private tutorialKeys(): string[] {
+    const keys: string[] = [this.mg.key];
+    if (this.mg.twist) keys.push(`twist:${this.mg.twist}`);
+    return keys;
+  }
+
+  /**
+   * First time a minigame (or the Thorvald twist) shows up in a run: explain it
+   * before anything starts. The minigame timer and the day clock both wait until
+   * the player presses Enter/Space or clicks.
+   */
+  private showTutorial(unseen: string[]): void {
+    const p = LAYOUT.minigamePanel;
+    const top = p.y + HEADER_H;
+    const bottom = p.y + p.h - FOOTER_H;
+    const left = p.x + 24;
+    const wrap = p.w - 48;
+    const objects: Phaser.GameObjects.GameObject[] = [];
+    const add = <T extends Phaser.GameObjects.GameObject>(o: T): T => {
+      objects.push(o);
+      return o;
+    };
+
+    if (!state.paused) {
+      state.setPaused(true);
+      this.holdingClock = true;
+    }
+
+    const bg = add(this.add.rectangle(p.x + 2, top, p.w - 4, bottom - top, COLORS.panel, 1).setOrigin(0).setDepth(40));
+    bg.setInteractive({ useHandCursor: true });
+
+    const def = MINIGAMES[this.mg.key];
+    const showGame = unseen.includes(this.mg.key);
+    let y = top + 14;
+    add(pixelText(this, left, y, showGame ? 'FØRSTE GANG? SLIK GJØR DU DET:' : 'NY VRI!', 14, CSS.warn).setDepth(41));
+    y += 30;
+
+    if (showGame) {
+      const goal = add(termText(this, left, y, `Mål: ${def.description}`, 24, CSS.ink).setWordWrapWidth(wrap).setDepth(41));
+      y += goal.height + 10;
+      def.howTo.forEach((line, i) => {
+        const t = add(termText(this, left, y, `${i + 1}. ${line}`, 21, CSS.code).setWordWrapWidth(wrap).setDepth(41));
+        y += t.height + 4;
+      });
+      y += 8;
+    }
+
+    if (unseen.includes('twist:thorvald')) {
+      add(pixelText(this, left, y, 'THORVALD-VRI: CHATGPT HJELPER', 12, CSS.bad).setDepth(41));
+      y += 22;
+      for (const line of TWIST_HOW_TO) {
+        const t = add(termText(this, left, y, `· ${line}`, 21, CSS.code).setWordWrapWidth(wrap).setDepth(41));
+        y += t.height + 2;
+      }
+    }
+
+    add(
+      termText(this, p.x + p.w / 2, bottom - 52, 'Klokka står stille til du starter.', 20, CSS.muted)
+        .setOrigin(0.5, 0)
+        .setDepth(41),
+    );
+    const go = add(
+      pixelText(this, p.x + p.w / 2, bottom - 26, 'ENTER / SPACE / KLIKK: START', 14, CSS.accent).setOrigin(0.5, 0).setDepth(41),
+    );
+    this.tweens.add({ targets: go, alpha: 0.35, duration: 520, yoyo: true, repeat: -1 });
+
+    let done = false;
+    const kb = this.input.keyboard;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.repeat) return;
+      if (e.key === 'Enter' || e.key === ' ' || e.code === 'Space') close();
+    };
+    const close = () => {
+      if (done) return;
+      done = true;
+      kb?.off('keydown', onKey);
+      for (const k of unseen) state.tutorialsSeen.add(k);
+      this.tweens.killTweensOf(go);
+      for (const o of objects) o.destroy();
+      this.releaseClock();
+      Audio.sfx('select');
+      // Build the game a moment later so the key or click that closed the tutorial
+      // never reaches the minigame (Space/Enter mean "ship it" in some of them).
+      this.time.delayedCall(150, () => {
+        if (!this.finished) this.begin();
+      });
+    };
+    kb?.on('keydown', onKey);
+    bg.once('pointerdown', close);
+  }
+
+  private releaseClock(): void {
+    if (!this.holdingClock) return;
+    this.holdingClock = false;
+    state.setPaused(false);
   }
 
   update(_time: number, deltaMs: number): void {
-    if (this.finished) return;
+    if (this.finished || !this.started) return;
     const dt = deltaMs / 1000;
     this.timeLeft = Math.max(0, this.timeLeft - dt);
     const f = this.timeLimit > 0 ? this.timeLeft / this.timeLimit : 0;

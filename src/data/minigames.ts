@@ -11,6 +11,8 @@ export interface MinigameDef {
   level3: string;
   /** What the IQ hint shows. */
   hint: string;
+  /** First-time tutorial: short steps shown before the timer starts. */
+  howTo: string[];
 }
 
 export const MINIGAMES: Record<MinigameKey, MinigameDef> = {
@@ -21,6 +23,11 @@ export const MINIGAMES: Record<MinigameKey, MinigameDef> = {
     description: 'Pek ut den nyeste filen blant final, final_v2 og final_FINAL.',
     level3: 'Flere filer med likere navn.',
     hint: 'Noen av de gale filene er grået ut.',
+    howTo: [
+      'Filnavnet lyver: final_FINAL er ikke alltid nyest.',
+      'Se på «Endret»-kolonnen og finn filen som faktisk er sist endret.',
+      'Velg den med piltastene og trykk Enter, eller klikk på den. Feil fil = feilet.',
+    ],
   },
   'name-version': {
     key: 'name-version',
@@ -29,6 +36,11 @@ export const MINIGAMES: Record<MinigameKey, MinigameDef> = {
     description: 'Tast filnavnet på den nye «endelige» versjonen uten skrivefeil.',
     level3: 'Lengre navn, som final_v2_FINAL_ekte.',
     hint: 'Neste tegn lyser opp.',
+    howTo: [
+      'Det nye filnavnet står øverst på skjermen.',
+      'Skriv det tegn for tegn. Riktig tegn blir grønt.',
+      'Feil tast koster 1 sekund, så ta det rolig.',
+    ],
   },
   rollback: {
     key: 'rollback',
@@ -37,6 +49,11 @@ export const MINIGAMES: Record<MinigameKey, MinigameDef> = {
     description: 'Bla bakover i versjonshistorikken til den siste versjonen som virket.',
     level3: 'Lengre historikk.',
     hint: 'Versjoner som helt sikkert er ødelagt, er merket.',
+    howTo: [
+      'Den nyeste versjonen er ødelagt. Finn den nyeste som fortsatt virker.',
+      'Velg en commit og trykk Space for å kjøre bygget: da ser du om den er grønn eller rød.',
+      'Står du på den nyeste grønne, trykker du Enter for å rulle tilbake. Feil commit = feilet.',
+    ],
   },
   'find-bug': {
     key: 'find-bug',
@@ -45,6 +62,11 @@ export const MINIGAMES: Record<MinigameKey, MinigameDef> = {
     description: 'Pek ut linjen med feil i en kodesnutt før tiden går ut.',
     level3: 'Flere bugs i lengre kode.',
     hint: 'Området der buggen ligger, lyser svakt.',
+    howTo: [
+      'Én av linjene i koden har en bug (på nivå 3 er det flere).',
+      'Velg linja med piltastene og trykk Enter, eller klikk på den.',
+      'Feil linje koster 2 sekunder.',
+    ],
   },
   'fix-tests': {
     key: 'fix-tests',
@@ -53,6 +75,11 @@ export const MINIGAMES: Record<MinigameKey, MinigameDef> = {
     description: 'Trykk røde tester grønne før bygget feiler.',
     level3: 'Flere tester som kommer fortere.',
     hint: 'Neste test som blir rød, blinker på forhånd.',
+    howTo: [
+      'Testene blir røde én etter én, og hver rød test har en lunte som brenner ned.',
+      'Trykk tallet til den røde testen (eller klikk på den) før lunta går ut.',
+      'Ikke rør grønne tester: det koster 1 sekund. Fiks nok tester for å vinne.',
+    ],
   },
   'merge-conflict': {
     key: 'merge-conflict',
@@ -61,6 +88,11 @@ export const MINIGAMES: Record<MinigameKey, MinigameDef> = {
     description: 'Velg riktig versjon av hver linje til koden henger sammen.',
     level3: 'Flere konflikter.',
     hint: 'Første linje er løst på forhånd.',
+    howTo: [
+      'Hver konflikt viser koden rundt og to versjoner av samme linje.',
+      'Velg versjonen som passer med resten av koden (riktige navn og typer).',
+      'Bruk ←/→ eller A/D, eller klikk boksen. Løs alle konfliktene for å vinne.',
+    ],
   },
   'code-review': {
     key: 'code-review',
@@ -69,6 +101,11 @@ export const MINIGAMES: Record<MinigameKey, MinigameDef> = {
     description: 'Godkjenn eller avvis kodelinjer som ruller forbi.',
     level3: 'Raskere rulling og lurere feil.',
     hint: 'Linjer med feil har en liten rød prikk.',
+    howTo: [
+      'Kodelinjer ruller oppover én og én mot merge-streken.',
+      'Avvis linjer med bugs (R eller →). Godkjenn resten (A eller ←).',
+      'Svar før linja passerer streken. For mange feil = feilet.',
+    ],
   },
   'ship-final': {
     key: 'ship-final',
@@ -77,6 +114,11 @@ export const MINIGAMES: Record<MinigameKey, MinigameDef> = {
     description: 'Trykk på knappen akkurat når alle testene er grønne.',
     level3: 'Kortere tidsvindu.',
     hint: 'En nedtelling viser når testene blir grønne.',
+    howTo: [
+      'Testene hopper mellom FAIL og PASS hele tiden.',
+      'Vent til ALLE testene er grønne samtidig, og trykk LEVER (Space/Enter eller klikk).',
+      'Leverer du med røde tester, feiler du.',
+    ],
   },
   'space-shooter': {
     key: 'space-shooter',
@@ -85,8 +127,20 @@ export const MINIGAMES: Record<MinigameKey, MinigameDef> = {
     description: 'Skyt ned bugs før de når den endelige versjonen.',
     level3: 'Flere og raskere bugs.',
     hint: 'Bugs som er på vei til å slippe gjennom, blinker.',
+    howTo: [
+      'Bugs kryper nedover mot den endelige versjonen.',
+      'Flytt deg med A/D eller piltastene, og skyt med Space (du kan holde den inne).',
+      'Skyt ned nok bugs før for mange slipper gjennom til prod.',
+    ],
   },
 };
+
+/** First-time explanation of the Thorvald/ChatGPT twist. */
+export const TWIST_HOW_TO: string[] = [
+  'Hold Space, så skriver ChatGPT løsningen for deg.',
+  'Slipp Space før Thorvald snur seg! Ser han ChatGPT på skjermen, er du tatt.',
+  'Du kan også løse oppgaven selv, som vanlig.',
+];
 
 /** Which minigames each project person hands out. Off-project people hand out none. */
 export const ISSUES_BY_GIVER: Partial<Record<NpcId, MinigameKey[]>> = {

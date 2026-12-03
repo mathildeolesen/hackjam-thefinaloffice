@@ -85,6 +85,8 @@ class GameStateImpl extends Phaser.Events.EventEmitter {
   day: DayState | null = null;
   paused = false;
   lastSummary: RunSummary | null = null;
+  /** Minigame tutorials already shown this run (minigame keys, plus 'twist:thorvald'). */
+  readonly tutorialsSeen = new Set<string>();
   private attached = false;
 
   /** Hook the clock to the game loop. Called once from main.ts. */
@@ -117,6 +119,8 @@ class GameStateImpl extends Phaser.Events.EventEmitter {
     this.day = null;
     this.paused = false;
     this.lastSummary = null;
+    // Every new run explains each minigame again, so a new player on a shared machine gets the tutorial too.
+    this.tutorialsSeen.clear();
   }
 
   startDay(): void {
