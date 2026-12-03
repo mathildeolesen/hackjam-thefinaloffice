@@ -144,7 +144,8 @@ export class TopBar {
     this.pctLabel.setText(`${pct}%`);
     this.fileLabel.setText(`${d.filename}.zip`);
     this.fileLabel.setColor(critical ? (pulse > 0.5 ? CSS.bad : CSS.ink) : CSS.ink);
-    if (critical) this.statusLabel.setText('KORRUPT?!').setColor(CSS.bad);
+    if (d.ended) this.statusLabel.setText(p >= 1 ? 'LEVERT!' : 'DRITTJOBB').setColor(p >= 1 ? CSS.good : CSS.bad);
+    else if (critical) this.statusLabel.setText('KORRUPT?!').setColor(CSS.bad);
     else if (d.hiding) this.statusLabel.setText('GJEMMER DEG').setColor(CSS.warn);
     else if (p >= 0.85) this.statusLabel.setText('NESTEN FINAL').setColor(CSS.good);
     else this.statusLabel.setText('PAKKER ...').setColor(CSS.muted);

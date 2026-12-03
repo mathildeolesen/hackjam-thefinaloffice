@@ -3,9 +3,10 @@ import { LAYOUT } from '../config';
 import { SCENES, goToMenu } from '../core/flow';
 import { state } from '../core/GameState';
 import { MINIGAMES } from '../data/minigames';
+import { LORE } from '../data/lore';
 import { Audio } from '../audio/Audio';
-import type { BoosterId, ConversationState, Level, MinigameResult, RandomEventId } from '../core/types';
-import { COLORS, CSS, pixelText } from '../ui/theme';
+import type { BoosterId, ConversationState, DayEndedPayload, Level, MinigameResult, RandomEventId } from '../core/types';
+import { COLORS, CSS, pixelText, termText } from '../ui/theme';
 import { TopBar } from '../ui/hud/TopBar';
 import { BottomBar } from '../ui/hud/BottomBar';
 import { ConversationBox } from '../ui/hud/ConversationBox';
@@ -66,6 +67,9 @@ export class HudScene extends Phaser.Scene {
     );
     this.listen('conversation-start', (_c: ConversationState) => this.conv.sync());
     this.listen('conversation-end', () => this.conv.sync());
+    this.listen('day-ended', (p: DayEndedPayload) => this.showDayEnd(p));
+    // The HUD is started right after the day, so 'day-started' has already fired.
+    this.announceTwist();
 
     // ------------------------------------------------ keys
     const kb = this.input.keyboard;
@@ -195,6 +199,43 @@ export class HudScene extends Phaser.Scene {
     });
   }
 
+  /** Remind the player of dagens vri once the office is on screen. */
+  private announceTwist(): void {
+    const d = state.day;
+    if (!d?.twist || d.elapsed > 1) return;
+    const name = d.watcher ? LORE.people[d.watcher].name : 'Noen';
+    this.toasts.push(`Dagens vri: ${d.twist.text.replace('{navn}', name)}`, 'info');
+  }
+
+  /**
+   * The day is decided. The office stays on screen for a moment (see flow.ts);
+   * this is the banner that says what happened while the bar fills or runs dry.
+   */
+  private showDayEnd(p: DayEndedPayload): void {
+    const d = state.day;
+    const o = LAYOUT.office;
+    const cx = o.x + o.w / 2;
+    const cy = o.y + o.h / 2;
+    const title = p.won ? 'LEVERT!' : p.reason === 'time' ? `KLOKKA BLE ${state.endClockText()}` : 'BAREN ER TOM';
+    const sub = p.won ? `${d?.filename ?? 'final'}.zip er hos kunden.` : `${d?.filename ?? 'final'}.zip ble aldri levert.`;
+    const color = p.won ? COLORS.good : COLORS.bad;
+    const css = p.won ? CSS.good : CSS.bad;
+
+    // Starts a little below the top bar, so the "+18 %" pop-up under the bar stays bright.
+    const dim = this.add.rectangle(o.x, o.y + 30, o.w, o.h - 30, 0x000000, 0).setOrigin(0).setDepth(HUD_DEPTH.pause);
+    this.tweens.add({ targets: dim, fillAlpha: 0.5, duration: 250 });
+    const band = this.add.graphics().setDepth(HUD_DEPTH.pause);
+    band.fillStyle(color, 1).fillRect(o.x, cy - 52, o.w, 104);
+    band.fillStyle(COLORS.bg, 1).fillRect(o.x, cy - 49, o.w, 98);
+    const big = pixelText(this, cx, cy - 14, title, 32, css).setOrigin(0.5).setDepth(HUD_DEPTH.pause);
+    const small = termText(this, cx, cy + 24, sub, 24, CSS.ink).setOrigin(0.5).setDepth(HUD_DEPTH.pause);
+    big.setScale(1.5).setAlpha(0);
+    this.tweens.add({ targets: big, scale: 1, alpha: 1, duration: 260, ease: 'Back.Out' });
+    small.setAlpha(0);
+    this.tweens.add({ targets: small, alpha: 1, delay: 180, duration: 200 });
+    if (!p.won) this.cameras.main.shake(260, 0.006);
+  }
+
   private drawEventFlash(dt: number): void {
     if (this.eventFlashT <= 0) {
       if (this.eventFlash.visible) this.eventFlash.setVisible(false);
@@ -216,7 +257,8 @@ export class HudScene extends Phaser.Scene {
     this.top.update(dt);
     this.bottom.update(dt);
     this.conv.update(dt);
-    this.toasts.update(dt);
+    // Minigames are drawn on top of the HUD, so toasts wait until the office is back.
+    this.toasts.update(dt, state.day.inMinigame);
     this.pauseOverlay.update(dt);
     this.drawEventFlash(dt);
   }

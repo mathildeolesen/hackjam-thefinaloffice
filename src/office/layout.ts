@@ -153,6 +153,15 @@ export const NPC_HOMES: Record<NpcId, NpcHome> = {
 
 export const PLAYER_START: Pt = { x: 374, y: 292 };
 
+/**
+ * Where the two consultants you did not pick sit: the desk next to yours, and
+ * the one beside the other project.
+ */
+export const TEAMMATE_HOMES: NpcHome[] = [
+  { x: 318, y: 290, facing: -90, seated: true },
+  { x: 600, y: 290, facing: -90, seated: true },
+];
+
 export interface RoutePoint extends Pt {
   /** Seconds Thorvald stops here and looks around. */
   pause?: number;

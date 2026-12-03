@@ -13,8 +13,8 @@ const WANDER_SPEED = 42;
 
 type Mode = 'home' | 'out' | 'away' | 'back';
 
-export class Npc {
-  readonly id: PersonId;
+export class Npc<Id extends string = PersonId> {
+  readonly id: Id;
   readonly sprite: Phaser.GameObjects.Image;
   x: number;
   y: number;
@@ -49,12 +49,13 @@ export class Npc {
 
   constructor(
     scene: Phaser.Scene,
-    id: PersonId,
-    start: { home?: NpcHome; route?: RoutePoint[]; speed?: number },
+    id: Id,
+    /** `skin` defaults to the office person's own sprite; teammates pass a player skin. */
+    start: { home?: NpcHome; route?: RoutePoint[]; speed?: number; skin?: string },
     blockers: Rect[],
   ) {
     this.id = id;
-    this.skin = `np-${id}`;
+    this.skin = start.skin ?? `np-${id}`;
     this.home = start.home ?? null;
     this.route = start.route ?? null;
     this.blockers = blockers;

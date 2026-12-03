@@ -20,7 +20,7 @@ Bygg en statisk versjon til `dist/` med `npm run build`.
 | Tast | Hva den gjør |
 | --- | --- |
 | WASD / piltaster | Gå |
-| E | Ta et issue fra en kollega og spill minispillet |
+| E | Ta et issue fra en kollega og spill minispillet, eller be en lagkamerat om hjelp |
 | Space | Gjem deg under pulten (og reis deg igjen) |
 | N | Si nei når noen vil snakke med deg |
 | P / Esc | Pause |
@@ -28,13 +28,19 @@ Bygg en statisk versjon til `dist/` med `npm run build`.
 
 Fyll progressbaren før klokka 16. Den synker hele tiden fordi kravene endrer seg, og blir den tom, har du gjort en drittjobb. Full bar betyr at versjonen er levert, og neste dag kommer en ny «final».
 
+Fra dag 2 har hver dag en **dagens vri** som står på den svarte skjermen før dagen starter, for eksempel en kollega som følger ekstra godt med, halve kontoret på teambuilding eller en frist som er flyttet.
+
+Minispillene handler om kode, men du trenger ikke å kunne lese kode for å løse dem. Skjermen sier alltid hva du skal se etter: en bug-rapport i «Finn buggen», en sjekkliste i kodegjennomgangen og et markert navn i merge-konflikten.
+
 ## Hovedpersoner
 
-| Hovedperson | Profil | Fart | IQ | Boldness |
-| --- | --- | --- | --- | --- |
-| Blazej | Den raske | Høy | Lav | Middels |
-| Mathilde | Den smarte | Middels | Høy | Lav |
-| Torstein | Den frekke | Lav | Middels | Høy |
+| Hovedperson | Profil | Fart | IQ | Boldness | Som lagkamerat |
+| --- | --- | --- | --- | --- | --- |
+| Blazej | Den raske | Høy | Lav | Middels | Henter kaffe: du går fortere |
+| Mathilde | Den smarte | Middels | Høy | Lav | Låner deg gummianda: hint i neste minispill |
+| Torstein | Den frekke | Lav | Middels | Høy | Låner deg hodetelefonene: ingen snakker til deg |
+
+De to du ikke velger, sitter på kontoret som kolleger. De avbryter deg aldri. Gå bort og trykk E når de har et skilt over hodet, så hjelper de deg.
 
 ## Kode
 
@@ -44,3 +50,5 @@ Fyll progressbaren før klokka 16. Den synker hele tiden fordi kravene endrer se
 - `src/core/flow.ts` styrer overgangene mellom scenene og starter minispillene.
 - `src/minigames/` har ett minispill per fil, alle bygget på `BaseMinigame.ts`.
 - `src/data/lore.ts` har all tekst og historie i spillet.
+- `src/data/dayTwists.ts` har «dagens vri». En ny vri er en tittel, en setning og tallene den endrer.
+- `src/data/teammates.ts` sier hva hver lagkamerat hjelper med.

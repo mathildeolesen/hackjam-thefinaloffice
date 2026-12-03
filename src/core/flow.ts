@@ -39,16 +39,27 @@ export function registerFlow(g: Phaser.Game): void {
   state.attach(g);
   state.on('day-ended', (p: DayEndedPayload) => {
     const mgr = g.scene;
-    stopIfRunning(mgr, [...MINIGAME_SCENE_KEYS, SCENES.hud, SCENES.office]);
-    if (p.won) {
-      state.nextDay();
-      Audio.playMusic('daywon');
-      mgr.start(SCENES.dayTransition, { afterWin: true } satisfies DayTransitionData);
-    } else {
-      state.finishRun(p.reason);
-      Audio.playMusic('gameover');
-      mgr.start(SCENES.gameOver);
-    }
+    const day = state.day;
+    // A minigame that was still open closes at once; the office and the HUD stay
+    // up for a beat, so the player sees the bar fill (or run dry) and the HUD's
+    // banner before the screen changes.
+    stopIfRunning(mgr, MINIGAME_SCENE_KEYS);
+    Audio.playMusic(p.won ? 'daywon' : 'gameover');
+    window.setTimeout(
+      () => {
+        // The player left for the menu (or started over) in the meantime.
+        if (state.day !== day) return;
+        stopIfRunning(mgr, [...MINIGAME_SCENE_KEYS, SCENES.hud, SCENES.office]);
+        if (p.won) {
+          state.nextDay();
+          mgr.start(SCENES.dayTransition, { afterWin: true } satisfies DayTransitionData);
+        } else {
+          state.finishRun(p.reason);
+          mgr.start(SCENES.gameOver);
+        }
+      },
+      p.won ? BALANCE.dayEndHoldMs.won : BALANCE.dayEndHoldMs.lost,
+    );
   });
 }
 
@@ -102,6 +113,9 @@ export interface MinigameRequest {
   key: MinigameKey;
   /** e.g. "Kari (Tech lead)". */
   giverLabel: string;
+  /** First name and what the giver said about this issue (shown in the minigame header). */
+  giverName?: string;
+  issueLine?: string;
   issueNumber: number;
 }
 
@@ -141,6 +155,8 @@ export function launchMinigame(office: Phaser.Scene, req: MinigameRequest, onDon
     timeLimit: state.minigameTimeLimit(level),
     twist,
     giverLabel: req.giverLabel,
+    giverName: req.giverName,
+    issueLine: req.issueLine,
     issueNumber: req.issueNumber,
     onComplete: (result) => {
       if (!state.day) return;

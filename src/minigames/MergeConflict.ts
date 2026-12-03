@@ -5,38 +5,49 @@ import { Audio } from '../audio/Audio';
 
 /**
  * One conflict: a line of surrounding code (`ctx`) and two candidate lines.
- * `good` is consistent with the context, `bad` is not.
- * Keep ctx <= ~38 chars, options <= ~30 chars and hint <= ~34 chars so the
- * rows fit side by side in the 728 px content area.
+ * `key` is the name the context line introduces; it is highlighted, and the
+ * `good` line is the one that uses exactly that name. So the game is matching a
+ * highlighted word, not reading code. `tricky` conflicts differ by a letter or
+ * two and only show up on level 3.
+ * Keep ctx <= ~38 chars and options <= ~30 chars so the rows fit side by side
+ * in the 728 px content area. `key` must appear in `ctx` and in `good`.
  */
 interface Scenario {
   ctx: string;
+  key: string;
   good: string;
   bad: string;
-  hint: string;
+  tricky?: boolean;
 }
 
 const SCENARIOS: Scenario[] = [
-  { ctx: 'const deadline = "16:00";', good: 'if (now > deadline) panic();', bad: 'if (now > frist) panic();', hint: 'deadline er definert over' },
-  { ctx: 'function deliver(version: string) {', good: 'return ship(version);', bad: 'return ship(versjon);', hint: 'parameteren heter version' },
-  { ctx: 'const VERSION = "final_v2";', good: 'console.log(VERSION);', bad: 'console.log(VERSJON);', hint: 'konstanten heter VERSION' },
-  { ctx: 'function erFerdig(): boolean {', good: 'return false;', bad: 'return "snart";', hint: 'signaturen krever boolean' },
-  { ctx: 'const tasks = thorvald.assign();', good: 'tasks.push(enOppgaveTil);', bad: 'task.push(enOppgaveTil);', hint: 'variabelen heter tasks' },
-  { ctx: 'import { bugs } from "./backlog";', good: 'bugs.forEach(fix);', bad: 'feil.forEach(fix);', hint: 'bare bugs er importert' },
-  { ctx: 'let kaffe = 0; // kopper i dag', good: 'kaffe++;', bad: 'coffee++;', hint: 'variabelen heter kaffe' },
-  { ctx: 'const final_v2 = build();', good: 'deploy(final_v2);', bad: 'deploy(final_v3);', hint: 'final_v3 finnes ikke ennå' },
-  { ctx: 'function påfyll(kopper: number) {', good: 'return kopper * 2;', bad: 'return cups * 2;', hint: 'parameteren heter kopper' },
-  { ctx: 'export const KUNDE = "Kari AS";', good: 'fakturer(KUNDE);', bad: 'fakturer(CUSTOMER);', hint: 'konstanten heter KUNDE' },
-  { ctx: 'const navn = "final_v2_FINAL";', good: 'release(navn);', bad: 'release(name);', hint: 'variabelen heter navn' },
-  { ctx: 'function filnavn(): string {', good: 'return "final_v2_FINAL_ekte";', bad: 'return 42;', hint: 'signaturen krever string' },
-  { ctx: 'const møter: string[] = [];', good: 'møter.length = 0;', bad: 'meetings.length = 0;', hint: 'variabelen heter møter' },
-  { ctx: 'const fil = "rapport_final_v2";', good: 'lagre(fil + "_FINAL");', bad: 'lagre(file + "_FINAL");', hint: 'variabelen heter fil' },
-  { ctx: 'async function hentKrav() {', good: 'return await jira.get();', bad: 'return await jira.get', hint: 'get må kalles med ()' },
-  { ctx: 'function estimat(timer: number) {', good: 'return timer * 3;', bad: 'return timer * 3', hint: 'resten av fila bruker semikolon' },
-  { ctx: 'const sjef = "Thorvald";', good: 'unngå(sjef);', bad: 'unngå(boss);', hint: 'variabelen heter sjef' },
-  { ctx: 'type Status = "ferdig" | "nesten";', good: 'let s: Status = "nesten";', bad: 'let s: Status = "done";', hint: '"done" er ikke en Status' },
-  { ctx: 'const versjoner = ["final"];', good: 'versjoner.push("final_v2");', bad: 'versions.push("final_v2");', hint: 'arrayet heter versjoner' },
-  { ctx: 'function sendTilKunde(fil: File) {', good: 'mail.attach(fil);', bad: 'mail.attach(vedlegg);', hint: 'parameteren heter fil' },
+  { ctx: 'const deadline = "16:00";', key: 'deadline', good: 'if (now > deadline) panic();', bad: 'if (now > frist) panic();' },
+  { ctx: 'function deliver(version: string) {', key: 'version', good: 'return ship(version);', bad: 'return ship(versjon);' },
+  { ctx: 'const VERSION = "final_v2";', key: 'VERSION', good: 'console.log(VERSION);', bad: 'console.log(VERSJON);' },
+  { ctx: 'const ferdig = false; // som alltid', key: 'ferdig', good: 'if (!ferdig) jobbVidere();', bad: 'if (!done) jobbVidere();' },
+  { ctx: 'import { bugs } from "./backlog";', key: 'bugs', good: 'bugs.forEach(fix);', bad: 'feil.forEach(fix);' },
+  { ctx: 'let kaffe = 0; // kopper i dag', key: 'kaffe', good: 'kaffe++;', bad: 'coffee++;' },
+  { ctx: 'function påfyll(kopper: number) {', key: 'kopper', good: 'return kopper * 2;', bad: 'return cups * 2;' },
+  { ctx: 'export const KUNDE = "Kari AS";', key: 'KUNDE', good: 'fakturer(KUNDE);', bad: 'fakturer(CUSTOMER);' },
+  { ctx: 'const navn = "final_v2_FINAL";', key: 'navn', good: 'release(navn);', bad: 'release(name);' },
+  { ctx: 'const filnavn = "final_v2_FINAL_ekte";', key: 'filnavn', good: 'lastOpp(filnavn);', bad: 'lastOpp(filename);' },
+  { ctx: 'const møter: string[] = [];', key: 'møter', good: 'møter.length = 0;', bad: 'meetings.length = 0;' },
+  { ctx: 'function estimat(timer: number) {', key: 'timer', good: 'return timer * 3;', bad: 'return hours * 3;' },
+  { ctx: 'const sjef = "Thorvald";', key: 'sjef', good: 'unngå(sjef);', bad: 'unngå(boss);' },
+  { ctx: 'const status = "nesten ferdig";', key: 'status', good: 'rapporter(status);', bad: 'rapporter(state);' },
+  { ctx: 'const versjoner = ["final"];', key: 'versjoner', good: 'versjoner.push("final_v2");', bad: 'versions.push("final_v2");' },
+  { ctx: 'function sendTilKunde(vedlegg: File) {', key: 'vedlegg', good: 'mail.attach(vedlegg);', bad: 'mail.attach(fil);' },
+  { ctx: 'const budsjett = kunde.ramme;', key: 'budsjett', good: 'if (pris > budsjett) varsle();', bad: 'if (pris > budget) varsle();' },
+  { ctx: 'const pizza = bestillOvertid();', key: 'pizza', good: 'spis(pizza);', bad: 'spis(lunsj);' },
+  // Level 3 only: the wrong one is a letter or two off.
+  { ctx: 'const tasks = thorvald.assign();', key: 'tasks', good: 'tasks.push(enOppgaveTil);', bad: 'task.push(enOppgaveTil);', tricky: true },
+  { ctx: 'const final_v2 = build();', key: 'final_v2', good: 'deploy(final_v2);', bad: 'deploy(final_v3);', tricky: true },
+  { ctx: 'const fil = "rapport_final_v2";', key: 'fil', good: 'lagre(fil + "_FINAL");', bad: 'lagre(file + "_FINAL");', tricky: true },
+  { ctx: 'const krav = await jira.hentKrav();', key: 'krav', good: 'krav.forEach(estimer);', bad: 'kravene.forEach(estimer);', tricky: true },
+  { ctx: 'const frist = hentFrist();', key: 'frist', good: 'varsle(frist);', bad: 'varsle(first);', tricky: true },
+  { ctx: 'const thorvald = finnSjef();', key: 'thorvald', good: 'thorvald.godkjenn(pr);', bad: 'torvald.godkjenn(pr);', tricky: true },
+  { ctx: 'import { lever } from "./release";', key: 'lever', good: 'await lever(final_v2);', bad: 'await levere(final_v2);', tricky: true },
+  { ctx: 'let forsok = 0; // nummer tre nå', key: 'forsok', good: 'forsok += 1;', bad: 'forsøk += 1;', tricky: true },
 ];
 
 interface Item {
@@ -50,7 +61,13 @@ interface Item {
   right: Phaser.GameObjects.Rectangle;
   leftTxt: Phaser.GameObjects.Text;
   rightTxt: Phaser.GameObjects.Text;
-  ctxTxt: Phaser.GameObjects.Text;
+  /** The context line in three pieces: before the key, the key itself, after it. */
+  ctxParts: [Phaser.GameObjects.Text, Phaser.GameObjects.Text, Phaser.GameObjects.Text];
+  /** Thin line under the highlighted key. */
+  keyLine: Phaser.GameObjects.Rectangle;
+  ctxY: number;
+  /** x right after the context line (hints are placed to the right of it). */
+  ctxEnd: number;
   arrow: Phaser.GameObjects.Text;
 }
 
@@ -79,7 +96,8 @@ export class MergeConflictMinigame extends BaseMinigame {
     this.status = null;
 
     const n = this.level === 1 ? 2 : this.level === 2 ? 3 : 5;
-    const pool = Phaser.Utils.Array.Shuffle(SCENARIOS.slice()).slice(0, n);
+    const candidates = SCENARIOS.filter((sc) => this.level === 3 || !sc.tricky);
+    const pool = Phaser.Utils.Array.Shuffle(candidates).slice(0, n);
 
     // Editor background + gutter.
     const gutterW = 26;
@@ -111,7 +129,19 @@ export class MergeConflictMinigame extends BaseMinigame {
       termText(this, c.x + gutterW - 3, y - 1, String(lineNo), 16, CSS.muted).setOrigin(1, 0).setAlpha(0.6);
       termText(this, c.x + gutterW - 3, rowY + (rowH - 16) / 2 - 1, String(lineNo + 1), 16, CSS.muted).setOrigin(1, 0).setAlpha(0.6);
 
-      const ctxTxt = termText(this, x0 + 2, y - 2, sc.ctx, 18, CSS.code);
+      // The context line, with the name that matters highlighted.
+      // Each piece is placed after the drawn width of the one before it (the font
+      // joins "fi" into one glyph, so counting characters would leave gaps).
+      const at = Math.max(0, sc.ctx.indexOf(sc.key));
+      const head = sc.ctx.slice(0, at);
+      const tail = sc.ctx.slice(at + sc.key.length);
+      const before = termText(this, x0 + 2, y - 2, head, 18, CSS.code);
+      const keyX = before.x + (head ? before.width : 0);
+      const keyTxt = termText(this, keyX, y - 2, sc.key, 18, CSS.warn);
+      const after = termText(this, keyX + keyTxt.width, y - 2, tail, 18, CSS.code);
+      const ctxParts: Item['ctxParts'] = [before, keyTxt, after];
+      const keyLine = this.add.rectangle(keyX, y + ctxH - 5, keyTxt.width, 2, COLORS.warn).setOrigin(0);
+      const ctxEnd = after.x + (tail ? after.width : 0);
       const frame = this.add
         .rectangle(x0 - 3, rowY - 3, colW * 2 + gap + 6, rowH + 6, 0x000000, 0)
         .setOrigin(0)
@@ -123,7 +153,7 @@ export class MergeConflictMinigame extends BaseMinigame {
       const rightTxt = termText(this, x1 + 6, ty, goodLeft ? sc.bad : sc.good, textSize, CSS.code);
       const arrow = termText(this, x0 + colW + gap / 2, ty, '|', textSize, CSS.muted).setOrigin(0.5, 0);
 
-      const item: Item = { sc, goodLeft, resolved: false, rowY, rowH, frame, left, right, leftTxt, rightTxt, ctxTxt, arrow };
+      const item: Item = { sc, goodLeft, resolved: false, rowY, rowH, frame, left, right, leftTxt, rightTxt, ctxParts, keyLine, ctxY: y - 2, ctxEnd, arrow };
       this.items.push(item);
 
       left.setInteractive({ useHandCursor: true }).on('pointerdown', () => this.pick(i, true));
@@ -137,8 +167,8 @@ export class MergeConflictMinigame extends BaseMinigame {
       if (this.hint === 'all') {
         this.items.forEach((it, i) => {
           if (i === 0 || !this.takeHint()) return;
-          const t = this.hintComment(0, it.ctxTxt.y + 1, it.sc.hint, 16);
-          const minX = it.ctxTxt.x + it.ctxTxt.width + 14;
+          const t = this.hintComment(0, it.ctxY + 1, `velg den med ${it.sc.key}`, 16);
+          const minX = it.ctxEnd + 14;
           t.setX(Math.max(minX, c.right - 6 - t.width));
         });
       }
@@ -182,7 +212,7 @@ export class MergeConflictMinigame extends BaseMinigame {
     this.cameras.main.shake(120, 0.004);
     const box = left ? it.left : it.right;
     box.fillColor = COLORS.bad;
-    this.status?.setText('-2 s: kompilerer ikke!').setColor(CSS.bad);
+    this.status?.setText(`-2 s: ${it.sc.key} finnes ikke der!`).setColor(CSS.bad);
     this.time.delayedCall(260, () => {
       if (!it.resolved && !this.isFinished) {
         this.refresh();
@@ -226,12 +256,18 @@ export class MergeConflictMinigame extends BaseMinigame {
     }
     this.items.forEach((it, i) => {
       const isActive = i === this.active && !it.resolved;
+      const [before, key, after] = it.ctxParts;
       if (it.resolved) {
-        it.ctxTxt.setColor(CSS.comment);
+        for (const t of it.ctxParts) t.setColor(CSS.comment).setAlpha(1);
+        it.keyLine.setVisible(false);
         return;
       }
       it.frame.setStrokeStyle(2, COLORS.warn, isActive ? 1 : 0);
-      it.ctxTxt.setColor(isActive ? CSS.ink : CSS.muted);
+      before.setColor(isActive ? CSS.ink : CSS.muted);
+      after.setColor(isActive ? CSS.ink : CSS.muted);
+      // The key stays yellow, just dimmer until it is this conflict's turn.
+      key.setAlpha(isActive ? 1 : 0.6);
+      it.keyLine.setVisible(isActive);
       it.left.fillColor = isActive ? BOX_ACTIVE_L : BOX_IDLE;
       it.right.fillColor = isActive ? BOX_ACTIVE_R : BOX_IDLE;
       it.leftTxt.setAlpha(isActive ? 1 : 0.55);

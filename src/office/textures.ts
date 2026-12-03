@@ -3,7 +3,7 @@
 // and baked with generateTexture. Textures are global, so each is made once.
 
 import Phaser from 'phaser';
-import { CHARACTERS } from '../data/characters';
+import { CHARACTERS, CHARACTER_ORDER } from '../data/characters';
 import { PEOPLE } from '../data/people';
 import { BOOSTERS, BOOSTER_IDS } from '../data/boosters';
 import { COLORS } from '../ui/theme';
@@ -108,6 +108,11 @@ export function personLook(id: PersonId): Look {
     case 'hr':
       return { ...base, longHair: true, tie: 0x4fa3c7 /* lanyard */ };
   }
+}
+
+/** Sprite skin of a playable consultant (as the player or as a teammate). */
+export function playerSkin(id: CharacterId): string {
+  return `pl-${id}`;
 }
 
 export function charKey(skin: string, dir: Dir, frame: number): string {
@@ -605,12 +610,13 @@ export function ensureBoosters(scene: Phaser.Scene): void {
 }
 
 /** Generate every texture the office needs for this run. */
-export function ensureOfficeTextures(scene: Phaser.Scene, characterId: CharacterId, people: PersonId[]): void {
+export function ensureOfficeTextures(scene: Phaser.Scene, people: PersonId[]): void {
   ensureFloors(scene);
   ensureFurniture(scene);
   ensureDesk(scene, 56, false);
   ensureDesk(scene, 80, true);
   ensureBoosters(scene);
-  ensureCharacter(scene, `pl-${characterId}`, playerLook(characterId));
+  // All three consultants: the one you play, and the two who are colleagues today.
+  for (const id of CHARACTER_ORDER) ensureCharacter(scene, playerSkin(id), playerLook(id));
   for (const id of people) ensureCharacter(scene, `np-${id}`, personLook(id));
 }

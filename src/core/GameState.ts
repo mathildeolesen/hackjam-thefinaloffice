@@ -3,6 +3,7 @@ import { BALANCE, difficultyById, type DifficultyDef } from '../config';
 import { CHARACTERS, TIER_STATS, type CharacterDef } from '../data/characters';
 import { BOOSTERS } from '../data/boosters';
 import { RANDOM_EVENTS, RANDOM_EVENT_IDS } from '../data/events';
+import { DAY_TWISTS, type DayTwist, type DayTwistEffects } from '../data/dayTwists';
 import { LORE, pickLine } from '../data/lore';
 import { Audio } from '../audio/Audio';
 import type {
@@ -34,12 +35,23 @@ export function versionFilename(dayIndex: number): string {
   return `final_v2_FINAL_ekte_${dayIndex - 3}`;
 }
 
+/** What is special about a day. Decided before the black screen, so the screen can announce it. */
+export interface DayPlan {
+  day: number;
+  twist: DayTwist | null;
+  /** The colleague who sees further today (only on a "watcher" day). */
+  watcher: NpcId | null;
+}
+
 export interface RunState {
   characterId: CharacterId;
   difficultyId: DifficultyId;
   day: number;
   score: number;
   tasksDone: number;
+  plan: DayPlan | null;
+  /** Yesterday's twist, so the same one never comes two days in a row. */
+  lastTwistId: string | null;
 }
 
 export interface DayState {
@@ -64,8 +76,11 @@ export interface DayState {
   /** Active timed random events (build-broken, customer-visit). */
   events: ActiveTimed<RandomEventId>[];
   nextEventIn: number;
-  /** Per-person field-of-view multiplier for the whole day (day 2+). */
+  /** Per-person field-of-view multiplier for the whole day (the watcher on a "watcher" day). */
   fovBoost: Partial<Record<PersonId, number>>;
+  /** Dagens vri, or null on a plain day. */
+  twist: DayTwist | null;
+  watcher: NpcId | null;
 }
 
 /**
@@ -87,6 +102,8 @@ class GameStateImpl extends Phaser.Events.EventEmitter {
   lastSummary: RunSummary | null = null;
   /** Minigame tutorials already shown this run (minigame keys, plus 'twist:thorvald'). */
   readonly tutorialsSeen = new Set<string>();
+  /** Boosters picked up this run: the first pickup explains the effect, later ones are just flavour. */
+  private readonly boostersSeen = new Set<BoosterId>();
   private attached = false;
 
   /** Hook the clock to the game loop. Called once from main.ts. */
@@ -115,29 +132,59 @@ class GameStateImpl extends Phaser.Events.EventEmitter {
   // ---------------------------------------------------------------- run / day
 
   startRun(characterId: CharacterId, difficultyId: DifficultyId): void {
-    this.run = { characterId, difficultyId, day: 1, score: 0, tasksDone: 0 };
+    this.run = { characterId, difficultyId, day: 1, score: 0, tasksDone: 0, plan: null, lastTwistId: null };
     this.day = null;
     this.paused = false;
     this.lastSummary = null;
     // Every new run explains each minigame again, so a new player on a shared machine gets the tutorial too.
     this.tutorialsSeen.clear();
+    this.boostersSeen.clear();
+  }
+
+  /**
+   * Decide what is special about the coming day. Safe to call more than once:
+   * the black screen calls it to announce the twist, startDay() uses the same plan.
+   */
+  planDay(): DayPlan {
+    const run = this.run;
+    if (!run) throw new Error('planDay() before startRun()');
+    if (run.plan && run.plan.day === run.day) return run.plan;
+    let twist: DayTwist | null = null;
+    if (run.day >= BALANCE.twistsFromDay && DAY_TWISTS.length > 0) {
+      const fresh = DAY_TWISTS.filter((t) => t.id !== run.lastTwistId);
+      const options = fresh.length > 0 ? fresh : DAY_TWISTS;
+      twist = options[Math.floor(Math.random() * options.length)];
+    }
+    let watcher: NpcId | null = null;
+    if (twist?.effects.watcher) {
+      const present = NPC_IDS.filter((id) => !twist?.effects.absent?.includes(id));
+      watcher = present[Math.floor(Math.random() * present.length)] ?? null;
+    }
+    if (twist) run.lastTwistId = twist.id;
+    run.plan = { day: run.day, twist, watcher };
+    return run.plan;
+  }
+
+  /** One number from today's twist, or the fallback on a plain day. */
+  twistValue<K extends keyof DayTwistEffects>(key: K, fallback: NonNullable<DayTwistEffects[K]>): NonNullable<DayTwistEffects[K]> {
+    return this.day?.twist?.effects[key] ?? fallback;
   }
 
   startDay(): void {
     if (!this.run) throw new Error('startDay() before startRun()');
     const index = this.run.day;
+    const plan = this.planDay();
     const fovBoost: Partial<Record<PersonId, number>> = {};
-    if (index >= 2) {
-      const who = NPC_IDS[Math.floor(Math.random() * NPC_IDS.length)];
+    if (plan.watcher) {
       const b = BALANCE.dayFovBoost;
-      fovBoost[who] = Math.min(b.max, b.from + b.perDay * (index - 2));
+      fovBoost[plan.watcher] = Math.min(b.max, b.from + b.perDay * (index - 2));
     }
     this.day = {
       index,
       filename: versionFilename(index),
       progress: BALANCE.progressStart,
       elapsed: 0,
-      endMinutes: BALANCE.dayEndHour * 60,
+      endMinutes: (plan.twist?.effects.endHour ?? BALANCE.dayEndHour) * 60,
       running: true,
       ended: false,
       hiding: false,
@@ -149,6 +196,8 @@ class GameStateImpl extends Phaser.Events.EventEmitter {
       events: [],
       nextEventIn: BALANCE.firstEventAfterSeconds,
       fovBoost,
+      twist: plan.twist,
+      watcher: plan.watcher,
     };
     this.paused = false;
     this.emit('day-started');
@@ -225,7 +274,8 @@ class GameStateImpl extends Phaser.Events.EventEmitter {
     const d = this.day;
     if (!d || !this.run) return 0;
     const growth = 1 + BALANCE.drainGrowthPerDay * (this.run.day - 1);
-    return this.difficulty.drainPerSecond * growth * (d.hiding ? BALANCE.hideDrainMultiplier : 1);
+    const twist = this.twistValue('drain', 1);
+    return this.difficulty.drainPerSecond * growth * twist * (d.hiding ? BALANCE.hideDrainMultiplier : 1);
   }
 
   private tick(deltaMs: number): void {
@@ -237,7 +287,8 @@ class GameStateImpl extends Phaser.Events.EventEmitter {
     d.boosters = d.boosters.filter((b) => (b.remaining -= dt) > 0);
     d.events = d.events.filter((e) => (e.remaining -= dt) > 0);
 
-    if (this.run && this.run.day >= BALANCE.eventsFromDay) {
+    // Events wait while a minigame covers the office, so the player always sees them land.
+    if (this.run && this.run.day >= BALANCE.eventsFromDay && !d.inMinigame) {
       d.nextEventIn -= dt;
       if (d.nextEventIn <= 0) {
         this.triggerRandomEvent();
@@ -297,7 +348,7 @@ class GameStateImpl extends Phaser.Events.EventEmitter {
     let progressDelta = 0;
     let scoreDelta = 0;
     if (result.success) {
-      progressDelta = BALANCE.progressGain[level];
+      progressDelta = BALANCE.progressGain[level] * this.twistValue('gain', 1);
       scoreDelta = Math.round(BALANCE.scoreGain[level] * this.scoreMultiplier());
       run.score += scoreDelta;
       run.tasksDone += 1;
@@ -350,7 +401,11 @@ class GameStateImpl extends Phaser.Events.EventEmitter {
 
   // ---------------------------------------------------------------- boosters
 
-  applyBooster(id: BoosterId): void {
+  /**
+   * Apply a booster. `quiet` skips the toast (used when a teammate hands it over
+   * and says something themselves).
+   */
+  applyBooster(id: BoosterId, quiet = false): void {
     const d = this.day;
     if (!d || !d.running) return;
     const b = BALANCE.booster;
@@ -374,7 +429,10 @@ class GameStateImpl extends Phaser.Events.EventEmitter {
     }
     Audio.sfx('pickup');
     this.emit('booster', id);
-    this.emit('toast', `${BOOSTERS[id].name}: ${BOOSTERS[id].effect}`, 'good');
+    // The first pickup explains what it does; after that the player knows, so it is just flavour.
+    const known = this.boostersSeen.has(id);
+    this.boostersSeen.add(id);
+    if (!quiet) this.emit('toast', `${BOOSTERS[id].name}: ${known ? LORE.boosters[id].flavor : BOOSTERS[id].effect}`, 'good');
   }
 
   hasBooster(id: BoosterId): boolean {

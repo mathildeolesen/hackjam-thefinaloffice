@@ -10,7 +10,11 @@ const BOX = { x: 140, y: 398, w: 680, h: 102 };
 const PORTRAIT = 80;
 const TEXT_X = BOX.x + 14 + PORTRAIT + 14;
 const TEXT_W = BOX.x + BOX.w - 14 - TEXT_X;
-const CHARS_PER_SECOND = 48;
+const CHARS_PER_SECOND = 80;
+/** Reading speed used to decide how long the box lingers after the conversation. */
+const READ_CHARS_PER_SECOND = 22;
+/** The box never lingers longer than this, however long the line is. */
+const MAX_LINGER = 3.2;
 
 /**
  * Dialogue box at the bottom of the office area while someone is talking to the
@@ -31,6 +35,8 @@ export class ConversationBox {
   private bound: ConversationState | null = null;
   /** Copy of the last values, so the box can fade out after the conversation ended. */
   private line = '';
+  /** Seconds the current line has been on screen. */
+  private lineAge = 0;
   private typed = 0;
   private sayNo: ConversationState['sayNo'] = null;
   private frac = 1;
@@ -106,8 +112,11 @@ export class ConversationBox {
 
   private unbind(): void {
     this.bound = null;
-    // Leave the box up a moment so the player can read the outcome.
-    this.holdAfterEnd = this.sayNo ? 0.9 : 0.25;
+    // The player is free to walk again, but the box lingers until the line has had
+    // time to be read. Short conversations would otherwise close mid-sentence.
+    const needed = 0.6 + this.line.length / READ_CHARS_PER_SECOND;
+    this.holdAfterEnd = Phaser.Math.Clamp(needed - this.lineAge, 0.3, MAX_LINGER);
+    this.frac = 0;
   }
 
   update(dt: number): void {
@@ -118,6 +127,7 @@ export class ConversationBox {
     if (c) {
       if (c.line !== this.line) {
         this.line = c.line;
+        this.lineAge = 0;
         this.typed = 0;
         // Long lines get a smaller font so they fit above the time bar.
         this.lineText.setFontSize(24).setText(c.line);
@@ -146,6 +156,7 @@ export class ConversationBox {
       if (this.root.visible) this.root.setVisible(false);
       return;
     }
+    this.lineAge += dt;
     this.root.setVisible(true).setAlpha(this.visibleAmount);
     this.root.y = Math.round((1 - this.visibleAmount) * 16);
 
@@ -156,7 +167,7 @@ export class ConversationBox {
     }
 
     // Say-no hint / stamp.
-    this.sayNoHint.setVisible(!this.sayNo);
+    this.sayNoHint.setVisible(!this.sayNo && !!c);
     if (!this.sayNo) this.sayNoHint.setAlpha(Math.floor(this.time * 2.5) % 2 === 0 ? 1 : 0.45);
     if (this.stamp.visible) {
       this.stampPop = Math.max(0, this.stampPop - dt * 4);

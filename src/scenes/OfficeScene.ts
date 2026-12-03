@@ -2,13 +2,14 @@ import Phaser from 'phaser';
 import { BALANCE, LAYOUT } from '../config';
 import { SCENES, launchMinigame, type MinigameOutcome } from '../core/flow';
 import { state } from '../core/GameState';
-import { TIER_STATS } from '../data/characters';
+import { CHARACTERS, CHARACTER_ORDER, TIER_STATS } from '../data/characters';
 import { PEOPLE } from '../data/people';
 import { LORE, pickLine } from '../data/lore';
 import { ISSUES_BY_GIVER, MINIGAMES } from '../data/minigames';
-import { BOOSTER_IDS } from '../data/boosters';
+import { BOOSTERS, BOOSTER_IDS } from '../data/boosters';
+import { TEAMMATES, type TeammateDef } from '../data/teammates';
 import { Audio } from '../audio/Audio';
-import type { BoosterId, ConversationState, MinigameKey, NpcId, PersonId, RandomEventId } from '../core/types';
+import type { BoosterId, CharacterId, ConversationState, MinigameKey, NpcId, PersonId, RandomEventId } from '../core/types';
 import { COLORS, CSS, pixelText, termText } from '../ui/theme';
 import {
   DESKS,
@@ -16,6 +17,7 @@ import {
   NPC_HOMES,
   PERSON_IDS,
   PLAYER_START,
+  TEAMMATE_HOMES,
   THORVALD_ROUTE,
   WORLD_H,
   WORLD_W,
@@ -35,6 +37,7 @@ import {
   charKey,
   crouchKey,
   ensureOfficeTextures,
+  playerSkin,
   type Dir,
 } from '../office/textures';
 import { buildWorld } from '../office/world';
@@ -61,7 +64,8 @@ type HideState = 'none' | 'entering' | 'hidden';
 interface IssueSlot {
   giver: NpcId;
   keys: MinigameKey[];
-  open: { key: MinigameKey; number: number } | null;
+  /** `line` is what the giver says about this issue (may be empty). */
+  open: { key: MinigameKey; number: number; line: string } | null;
   /** Seconds the open issue stays locked after a failed attempt. */
   lock: number;
   lockTotal: number;
@@ -72,6 +76,17 @@ interface IssueSlot {
   bubbleText: Phaser.GameObjects.Text;
   bubbleMark: Phaser.GameObjects.Text;
   ring: Phaser.GameObjects.Graphics;
+}
+
+/** One of the two consultants you did not pick: a colleague who helps when asked. */
+interface Mate {
+  def: TeammateDef;
+  name: string;
+  npc: Npc<CharacterId>;
+  /** Seconds until they can help again. */
+  wait: number;
+  /** "Ready" sign over their head, showing what they hand out. */
+  bubble: Phaser.GameObjects.Container;
 }
 
 interface FloorBooster {
@@ -120,6 +135,7 @@ export class OfficeScene extends Phaser.Scene {
   private npcs: Npc[] = [];
   private npcById = new Map<PersonId, Npc>();
   private alertMarks = new Map<PersonId, Phaser.GameObjects.Text>();
+  private mates: Mate[] = [];
   private talkBubble!: Phaser.GameObjects.Container;
   private talkText!: Phaser.GameObjects.Text;
   private talkingId: PersonId | null = null;
@@ -150,6 +166,8 @@ export class OfficeScene extends Phaser.Scene {
   private visitTint!: Phaser.GameObjects.Rectangle;
   private headphones!: Phaser.GameObjects.Image;
   private prompt!: Phaser.GameObjects.Text;
+  /** What the giver says about the issue you are standing next to. */
+  private quote!: Phaser.GameObjects.Text;
   private nameLabel!: Phaser.GameObjects.Text;
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -172,8 +190,8 @@ export class OfficeScene extends Phaser.Scene {
     this.physics.world.setBounds(0, 0, WORLD_W, WORLD_H);
 
     const characterId = state.run?.characterId ?? 'blazej';
-    this.playerSkin = `pl-${characterId}`;
-    ensureOfficeTextures(this, characterId, PERSON_IDS);
+    this.playerSkin = playerSkin(characterId);
+    ensureOfficeTextures(this, PERSON_IDS);
 
     const world = buildWorld(this);
     this.screens = world.screens;
@@ -193,6 +211,7 @@ export class OfficeScene extends Phaser.Scene {
     this.createPlayer();
     this.physics.add.collider(this.player, zones);
     this.createNpcs();
+    this.createMates();
     this.createUi();
     this.createIssues();
 
@@ -218,13 +237,14 @@ export class OfficeScene extends Phaser.Scene {
     this.npcs = [];
     this.npcById = new Map();
     this.alertMarks = new Map();
+    this.mates = [];
     this.talkingId = null;
     this.blockers = [];
     this.spawnBlockers = [];
     this.issues = [];
     this.issueCounter = 99 + ((state.day?.index ?? 1) - 1) * 20 + Math.floor(Math.random() * 4);
     this.floorBoosters = [];
-    this.boosterTimer = BALANCE.booster.spawnEverySeconds * 0.4;
+    this.boosterTimer = this.boosterInterval() * 0.4;
     this.hideState = 'none';
     this.hideT = 0;
     this.hideDesk = -1;
@@ -272,10 +292,14 @@ export class OfficeScene extends Phaser.Scene {
 
   private createNpcs(): void {
     const day = state.day?.index ?? 1;
+    // Dagens vri can send colleagues away for the day and make Thorvald walk faster.
+    const absent = state.twistValue('absent', []);
+    const thorvaldSpeed = Math.min(80, 52 + 6 * (day - 1)) * state.twistValue('thorvaldSpeed', 1);
     for (const id of PERSON_IDS) {
+      if (id !== 'thorvald' && absent.includes(id)) continue;
       const npc =
         id === 'thorvald'
-          ? new Npc(this, id, { route: THORVALD_ROUTE, speed: Math.min(80, 52 + 6 * (day - 1)) }, this.blockers)
+          ? new Npc(this, id, { route: THORVALD_ROUTE, speed: thorvaldSpeed }, this.blockers)
           : new Npc(this, id, { home: NPC_HOMES[id] }, this.blockers);
       this.npcs.push(npc);
       this.npcById.set(id, npc);
@@ -285,6 +309,76 @@ export class OfficeScene extends Phaser.Scene {
         .setStroke(CSS.bg, 4)
         .setVisible(false);
       this.alertMarks.set(id, mark);
+    }
+  }
+
+  /** The two consultants you did not pick sit in the office as colleagues who can help. */
+  private createMates(): void {
+    const me = state.run?.characterId ?? 'blazej';
+    CHARACTER_ORDER.filter((id) => id !== me).forEach((id, i) => {
+      const home = TEAMMATE_HOMES[i];
+      if (!home) return;
+      const def = TEAMMATES[id];
+      const npc = new Npc<CharacterId>(this, id, { home, skin: playerSkin(id) }, this.blockers);
+      const bg = this.add.graphics();
+      bg.fillStyle(COLORS.panel, 0.95).fillRoundedRect(-14, -14, 28, 26, 4);
+      bg.lineStyle(2, COLORS.good, 1).strokeRoundedRect(-14, -14, 28, 26, 4);
+      bg.fillStyle(COLORS.good, 1).fillTriangle(-4, 12, 4, 12, 0, 17);
+      const icon = this.add.image(0, -1, boosterKey(def.gives)).setScale(0.75);
+      const bubble = this.add.container(0, 0, [bg, icon]).setDepth(UI_DEPTH).setVisible(false);
+      this.mates.push({ def, name: CHARACTERS[id].name, npc, wait: BALANCE.teammate.firstAfterSeconds, bubble });
+    });
+  }
+
+  private nearestMate(): { mate: Mate; dist: number } | null {
+    let best: { mate: Mate; dist: number } | null = null;
+    for (const mate of this.mates) {
+      const dist = Math.hypot(mate.npc.x - this.player.x, mate.npc.y - this.player.y);
+      if (dist <= ISSUE_RANGE && (!best || dist < best.dist)) best = { mate, dist };
+    }
+    return best;
+  }
+
+  /** Press E next to a teammate: they hand over their thing, then need a while before the next time. */
+  private askMate(m: Mate): void {
+    const lore = LORE.teammates[m.def.id];
+    if (m.wait > 0) {
+      Audio.sfx('error');
+      state.emit('toast', `${m.name}: ${pickLine(lore.busyLines)}`, 'info');
+      return;
+    }
+    m.wait = BALANCE.teammate.cooldownSeconds;
+    state.applyBooster(m.def.gives, true);
+    state.emit('toast', `${m.name}: ${pickLine(lore.helpLines)}`, 'good');
+    this.floatText(m.npc.x, m.npc.y - 64, `+ ${BOOSTERS[m.def.gives].name}`, CSS.good);
+    this.tweens.add({
+      targets: m.bubble,
+      scale: 0,
+      duration: 180,
+      ease: 'Back.In',
+      onComplete: () => m.bubble.setVisible(false),
+    });
+  }
+
+  private updateMates(dt: number): void {
+    for (const m of this.mates) {
+      // They turn towards you when you come over, like a colleague would.
+      const dist = Math.hypot(m.npc.x - this.player.x, m.npc.y - this.player.y);
+      const greet = dist < 70 && this.hideState !== 'hidden';
+      m.npc.setLookAt(greet ? { x: this.player.x, y: this.player.y } : null);
+      m.npc.update(dt);
+      if (m.wait > 0) {
+        m.wait = Math.max(0, m.wait - dt);
+        if (m.wait <= 0) {
+          this.tweens.killTweensOf(m.bubble);
+          m.bubble.setVisible(true).setScale(0);
+          this.tweens.add({ targets: m.bubble, scale: 1, duration: 260, ease: 'Back.Out' });
+        }
+      }
+      if (m.bubble.visible) {
+        const bob = Math.round(Math.sin(this.clock * 3 + m.npc.x) * 2);
+        m.bubble.setPosition(Math.round(m.npc.x), Math.round(m.npc.y - 66 + bob));
+      }
     }
   }
 
@@ -299,6 +393,14 @@ export class OfficeScene extends Phaser.Scene {
     this.prompt = termText(this, 0, 0, '', 20, CSS.ink)
       .setOrigin(0.5, 1)
       .setDepth(UI_DEPTH + 5)
+      .setBackgroundColor('#1b1d2ee6')
+      .setPadding(6, 1, 6, 1)
+      .setVisible(false);
+    this.quote = termText(this, 0, 0, '', 18, CSS.ink)
+      .setOrigin(0.5, 1)
+      .setDepth(UI_DEPTH + 5)
+      .setAlign('center')
+      .setWordWrapWidth(380)
       .setBackgroundColor('#1b1d2ee6')
       .setPadding(6, 1, 6, 1)
       .setVisible(false);
@@ -320,7 +422,8 @@ export class OfficeScene extends Phaser.Scene {
 
   private createIssues(): void {
     for (const [giver, keys] of Object.entries(ISSUES_BY_GIVER) as [NpcId, MinigameKey[]][]) {
-      if (!keys || keys.length === 0) continue;
+      // A giver who is away today hands out nothing.
+      if (!keys || keys.length === 0 || !this.npcById.has(giver)) continue;
       const bg = this.add.graphics();
       bg.fillStyle(COLORS.panel, 0.95).fillRoundedRect(-28, -11, 56, 20, 4);
       bg.lineStyle(2, COLORS.warn, 1).strokeRoundedRect(-28, -11, 56, 20, 4);
@@ -348,11 +451,15 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   private openIssue(slot: IssueSlot): void {
-    const choices = slot.keys.length > 1 ? slot.keys.filter((k) => k !== slot.lastKey) : slot.keys;
+    // Not the one this person gave last time, and not one somebody else is holding out right now.
+    const elsewhere = new Set(this.issues.filter((o) => o !== slot && o.open).map((o) => o.open!.key));
+    let choices = slot.keys.filter((k) => k !== slot.lastKey && !elsewhere.has(k));
+    if (choices.length === 0) choices = slot.keys.filter((k) => k !== slot.lastKey);
+    if (choices.length === 0) choices = slot.keys;
     const key = choices[Math.floor(Math.random() * choices.length)];
     // Other teams file issues too, so the numbers jump a little.
     this.issueCounter += 1 + Math.floor(Math.random() * 3);
-    slot.open = { key, number: this.issueCounter };
+    slot.open = { key, number: this.issueCounter, line: pickLine(LORE.people[slot.giver].issueLines[key] ?? []) };
     slot.lastKey = key;
     slot.lock = 0;
     slot.bubbleText.setText(`#${this.issueCounter}`);
@@ -362,6 +469,18 @@ export class OfficeScene extends Phaser.Scene {
 
   private slotOf(id: PersonId): IssueSlot | undefined {
     return this.issues.find((s) => s.giver === id);
+  }
+
+  /** The open issue within reach, if any. */
+  private nearestSlot(): { slot: IssueSlot; dist: number } | null {
+    let best: { slot: IssueSlot; dist: number } | null = null;
+    for (const slot of this.issues) {
+      const npc = this.npcById.get(slot.giver);
+      if (!slot.open || !npc) continue;
+      const dist = Math.hypot(npc.x - this.player.x, npc.y - this.player.y);
+      if (dist <= ISSUE_RANGE && (!best || dist < best.dist)) best = { slot, dist };
+    }
+    return best;
   }
 
   private hasOpenIssue(id: PersonId): boolean {
@@ -375,12 +494,19 @@ export class OfficeScene extends Phaser.Scene {
     this.player.setVelocity(0, 0);
     const started = launchMinigame(
       this,
-      { key: open.key, giverLabel: giverLabel(slot.giver), issueNumber: number },
+      {
+        key: open.key,
+        giverLabel: giverLabel(slot.giver),
+        giverName: LORE.people[slot.giver].name,
+        issueLine: open.line,
+        issueNumber: number,
+      },
       (o) => this.onMinigameDone(slot, number, o),
     );
     if (started) {
       Audio.sfx('select');
       this.prompt.setVisible(false);
+      this.quote.setVisible(false);
     }
   }
 
@@ -393,7 +519,7 @@ export class OfficeScene extends Phaser.Scene {
     if (!slot.open || slot.open.number !== number) return;
     if (o.result.success) {
       slot.open = null;
-      slot.next = randRange(BALANCE.npcIssueCooldown);
+      slot.next = randRange(BALANCE.npcIssueCooldown) * state.twistValue('issueCooldown', 1);
       this.tweens.add({
         targets: slot.bubble,
         scale: 0,
@@ -637,6 +763,11 @@ export class OfficeScene extends Phaser.Scene {
 
   // ================================================================== boosters
 
+  /** Seconds between booster spawns today (dagens vri can change it). */
+  private boosterInterval(): number {
+    return BALANCE.booster.spawnEverySeconds / state.twistValue('boosterSpawn', 1);
+  }
+
   private spawnBooster(): void {
     if (this.floorBoosters.length >= BALANCE.booster.maxOnFloor) return;
     const others = BOOSTER_IDS.filter((b) => b !== 'pizza');
@@ -667,7 +798,7 @@ export class OfficeScene extends Phaser.Scene {
   private updateBoosters(dt: number): void {
     this.boosterTimer -= dt;
     if (this.boosterTimer <= 0) {
-      this.boosterTimer = BALANCE.booster.spawnEverySeconds;
+      this.boosterTimer = this.boosterInterval();
       this.spawnBooster();
     }
     if (this.hideState !== 'none') return;
@@ -759,7 +890,8 @@ export class OfficeScene extends Phaser.Scene {
       } else if (!canTalk) {
         color = COLORS.accent;
         alpha = 0.035;
-      } else if (npc.id === 'thorvald') {
+      } else if (npc.id === 'thorvald' || npc.id === state.day.watcher) {
+        // Thorvald, and today's watcher, stand out: these are the cones to respect.
         color = COLORS.warn;
         alpha = 0.11;
       }
@@ -778,7 +910,7 @@ export class OfficeScene extends Phaser.Scene {
     const d = state.day;
     let text = '';
     let color: string = CSS.ink;
-    let near: Npc | null = null;
+    let quote = '';
 
     if (d && !d.conversation) {
       if (this.hideState === 'hidden') {
@@ -788,28 +920,30 @@ export class OfficeScene extends Phaser.Scene {
         text = 'Kryper under pulten …';
         color = CSS.muted;
       } else {
-        let bestSlot: IssueSlot | null = null;
-        let bestD = ISSUE_RANGE;
-        for (const slot of this.issues) {
-          if (!slot.open) continue;
-          const npc = this.npcById.get(slot.giver)!;
-          const dist = Math.hypot(npc.x - this.player.x, npc.y - this.player.y);
-          if (dist <= bestD) {
-            bestD = dist;
-            bestSlot = slot;
+        const s = this.nearestSlot();
+        const m = this.nearestMate();
+        if (m && (!s || m.dist < s.dist)) {
+          const mate = m.mate;
+          if (mate.wait > 0) {
+            text = `${mate.name} kan hjelpe igjen om ${Math.ceil(mate.wait)} s`;
+            color = CSS.muted;
+          } else {
+            text = `E: ${mate.name} ${mate.def.offer}`;
+            color = CSS.good;
           }
-        }
-        if (bestSlot?.open) {
-          const n = bestSlot.open.number;
-          if (bestSlot.lock > 0) {
-            text = `Issue #${n} er låst i ${Math.ceil(bestSlot.lock)} s`;
+        } else if (s?.slot.open) {
+          const open = s.slot.open;
+          const n = open.number;
+          if (s.slot.lock > 0) {
+            text = `Issue #${n} er låst i ${Math.ceil(s.slot.lock)} s`;
             color = CSS.bad;
           } else if (state.isBuildBroken()) {
             text = `Bygget feiler – #${n} må vente`;
             color = CSS.bad;
           } else {
-            text = `E: ta issue #${n} – ${MINIGAMES[bestSlot.open.key].title}`;
+            text = `E: ta issue #${n} – ${MINIGAMES[open.key].title}`;
             color = CSS.warn;
+            if (open.line) quote = `${LORE.people[s.slot.giver].name}: «${open.line}»`;
           }
         } else if (this.nearestDesk() >= 0) {
           text = 'SPACE: gjem deg under pulten';
@@ -831,21 +965,35 @@ export class OfficeScene extends Phaser.Scene {
       this.prompt.setVisible(false);
     }
 
-    // Name label under the nearest person.
-    let bestD = 84;
-    for (const npc of this.npcs) {
-      const dist = Math.hypot(npc.x - this.player.x, npc.y - this.player.y);
-      if (dist < bestD) {
-        bestD = dist;
-        near = npc;
-      }
+    // What the giver says about the issue, right above the prompt.
+    if (quote && this.prompt.visible) {
+      if (this.quote.text !== quote) this.quote.setText(quote);
+      const half = this.quote.width / 2;
+      const x = Phaser.Math.Clamp(this.prompt.x, Math.ceil(half) + 4, WORLD_W - Math.ceil(half) - 4);
+      const y = Math.max(this.quote.height + 4, this.prompt.y - this.prompt.height - 2);
+      this.quote.setPosition(x, y).setVisible(true);
+    } else {
+      this.quote.setVisible(false);
     }
-    if (near && this.hideState !== 'hidden') {
-      const label = personLabel(near.id);
+
+    // Name label under the nearest person.
+    let label = '';
+    let at = { x: 0, y: 0 };
+    let bestD = 84;
+    const consider = (x: number, y: number, name: () => string): void => {
+      const dist = Math.hypot(x - this.player.x, y - this.player.y);
+      if (dist >= bestD) return;
+      bestD = dist;
+      label = name();
+      at = { x, y };
+    };
+    for (const npc of this.npcs) consider(npc.x, npc.y, () => personLabel(npc.id));
+    for (const m of this.mates) consider(m.npc.x, m.npc.y, () => `${m.name} (lagkamerat)`);
+    if (label && this.hideState !== 'hidden') {
       if (this.nameLabel.text !== label) this.nameLabel.setText(label);
       const half = this.nameLabel.width / 2;
-      const x = Phaser.Math.Clamp(Math.round(near.x), Math.ceil(half) + 2, WORLD_W - Math.ceil(half) - 2);
-      this.nameLabel.setPosition(x, Math.min(WORLD_H - this.nameLabel.height - 2, Math.round(near.y + 3))).setVisible(true);
+      const x = Phaser.Math.Clamp(Math.round(at.x), Math.ceil(half) + 2, WORLD_W - Math.ceil(half) - 2);
+      this.nameLabel.setPosition(x, Math.min(WORLD_H - this.nameLabel.height - 2, Math.round(at.y + 3))).setVisible(true);
     } else {
       this.nameLabel.setVisible(false);
     }
@@ -886,19 +1034,13 @@ export class OfficeScene extends Phaser.Scene {
       }
     }
     if (Phaser.Input.Keyboard.JustDown(k.E) && !inConversation && this.hideState === 'none') {
-      let best: IssueSlot | null = null;
-      let bestD = ISSUE_RANGE;
-      for (const slot of this.issues) {
-        if (!slot.open) continue;
-        const npc = this.npcById.get(slot.giver)!;
-        const dist = Math.hypot(npc.x - this.player.x, npc.y - this.player.y);
-        if (dist <= bestD) {
-          bestD = dist;
-          best = slot;
-        }
-      }
-      if (best) {
-        this.tryTakeIssue(best);
+      // E goes to whoever is closest: a teammate who can help, or a person with an issue.
+      const s = this.nearestSlot();
+      const m = this.nearestMate();
+      if (m && (!s || m.dist < s.dist)) {
+        this.askMate(m.mate);
+      } else if (s) {
+        this.tryTakeIssue(s.slot);
         if (state.day?.inMinigame) return;
       }
     }
@@ -908,6 +1050,7 @@ export class OfficeScene extends Phaser.Scene {
     this.updateHide(dt);
 
     for (const npc of this.npcs) npc.update(dt);
+    this.updateMates(dt);
     // Keep the talker looking at the player.
     if (this.talkingId) this.npcById.get(this.talkingId)?.setLookAt({ x: this.player.x, y: this.player.y });
 

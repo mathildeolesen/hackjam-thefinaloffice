@@ -5,10 +5,13 @@ import { Audio } from '../audio/Audio';
 import { ThorvaldTwist } from './ThorvaldTwist';
 import { state } from '../core/GameState';
 import { MINIGAMES, TWIST_HOW_TO } from '../data/minigames';
+import { LORE } from '../data/lore';
 import type { HintLevel, Level, MinigameFailReason, MinigameLaunchData } from '../core/types';
 
 const HEADER_H = 44;
 const FOOTER_H = 28;
+/** Milliseconds the result stays up before the office is back. A failure gets longer: there is an answer to look at. */
+const RESULT_MS = { win: 750, lose: 1300 };
 /** Height reserved at the bottom of the content area for the Thorvald twist strip. */
 export const TWIST_STRIP_H = 72;
 
@@ -60,6 +63,13 @@ export abstract class BaseMinigame extends Phaser.Scene {
    */
   protected autoStep(): void {}
 
+  /**
+   * Called once when the game is lost, before the result is shown. Show what the
+   * right answer was here (mark the correct row, the remaining bugs, ...), so a
+   * failure teaches something. The "FEILET" banner covers the header only.
+   */
+  protected revealAnswer(_reason: MinigameFailReason): void {}
+
   init(data: MinigameLaunchData): void {
     this.mg = data;
     this.level = data.level;
@@ -93,7 +103,12 @@ export abstract class BaseMinigame extends Phaser.Scene {
     pixelText(this, p.x + 14, p.y + 8, this.title, 16, CSS.ink);
     const lvl = pixelText(this, p.x + p.w - 14, p.y + 8, `NIVÅ ${this.level}`, 16, this.level === 3 ? CSS.bad : this.level === 2 ? CSS.warn : CSS.good);
     lvl.setOrigin(1, 0);
-    termText(this, p.x + 14, p.y + 26, `Issue #${this.mg.issueNumber} fra ${this.mg.giverLabel}`, 16, CSS.muted);
+    // Second header line: what the giver said about the issue, if it fits; otherwise just who gave it.
+    const from = termText(this, p.x + 14, p.y + 26, `Issue #${this.mg.issueNumber} fra ${this.mg.giverLabel}`, 16, CSS.muted);
+    if (this.mg.issueLine && this.mg.giverName) {
+      from.setText(`#${this.mg.issueNumber} · ${this.mg.giverName}: «${this.mg.issueLine}»`);
+      if (from.width > p.w - 28) from.setText(`Issue #${this.mg.issueNumber} fra ${this.mg.giverLabel}`);
+    }
 
     // Timer bar along the bottom of the header.
     this.timerWidth = p.w;
@@ -173,6 +188,12 @@ export abstract class BaseMinigame extends Phaser.Scene {
     let y = top + 14;
     add(pixelText(this, left, y, showGame ? 'FØRSTE GANG? SLIK GJØR DU DET:' : 'NY VRI!', 14, CSS.warn).setDepth(41));
     y += 30;
+
+    // The one-line joke about this minigame. Left out when the Thorvald block also has to fit.
+    if (showGame && !unseen.includes('twist:thorvald')) {
+      const flavor = add(termText(this, left, y - 4, `// ${LORE.minigames[this.mg.key].flavor}`, 20, CSS.comment).setWordWrapWidth(wrap).setDepth(41));
+      y += flavor.height + 2;
+    }
 
     if (showGame) {
       const goal = add(termText(this, left, y, `Mål: ${def.description}`, 24, CSS.ink).setWordWrapWidth(wrap).setDepth(41));
@@ -298,11 +319,21 @@ export abstract class BaseMinigame extends Phaser.Scene {
         : reason === 'timeout'
           ? 'TIDEN ER UTE'
           : 'FEILET';
-    this.add.rectangle(p.x, p.y + p.h / 2 - 34, p.w, 68, 0x000000, 0.8).setOrigin(0);
-    pixelText(this, p.x + p.w / 2, p.y + p.h / 2, label, 24, success ? CSS.good : CSS.bad).setOrigin(0.5);
+    if (success) {
+      this.add.rectangle(p.x, p.y + p.h / 2 - 34, p.w, 68, 0x000000, 0.8).setOrigin(0).setDepth(60);
+      pixelText(this, p.x + p.w / 2, p.y + p.h / 2, label, 24, CSS.good).setOrigin(0.5).setDepth(61);
+    } else {
+      // A failure is announced in the header, so the game itself stays visible
+      // with the right answer marked.
+      this.revealAnswer(reason ?? 'mistake');
+      this.add.rectangle(p.x, p.y, p.w, HEADER_H, 0x2a0a10, 1).setOrigin(0).setDepth(60);
+      this.add.rectangle(p.x, p.y + HEADER_H - 3, p.w, 3, COLORS.bad, 1).setOrigin(0).setDepth(60);
+      pixelText(this, p.x + p.w / 2, p.y + HEADER_H / 2 - 1, label, 24, CSS.bad).setOrigin(0.5).setDepth(61);
+      this.cameras.main.shake(160, 0.004);
+    }
     Audio.sfx(success ? 'success' : reason === 'caught' ? 'caught' : 'fail');
 
-    this.time.delayedCall(750, () => {
+    this.time.delayedCall(success ? RESULT_MS.win : RESULT_MS.lose, () => {
       const cb = this.mg.onComplete;
       this.scene.stop();
       cb({ success, reason: success ? undefined : reason });

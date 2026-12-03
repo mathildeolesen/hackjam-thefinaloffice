@@ -87,6 +87,7 @@ export class WhichFinalMinigame extends BaseMinigame {
   private rowH = 30;
   private top = 0;
   private cursor: Phaser.GameObjects.Rectangle | null = null;
+  private timeX = 0;
 
   constructor() {
     super('mg-which-final');
@@ -113,6 +114,7 @@ export class WhichFinalMinigame extends BaseMinigame {
 
     const colName = c.x + 34;
     const colTime = c.x + 330;
+    this.timeX = colTime;
     const colType = c.x + 510;
     const colSize = c.x + 630;
 
@@ -257,5 +259,13 @@ export class WhichFinalMinigame extends BaseMinigame {
     if (this.isFinished) return;
     if (i === this.answer) this.win();
     else this.lose('mistake');
+  }
+
+  /** Lost: point out the file that really was the newest. */
+  protected revealAnswer(): void {
+    const c = this.content;
+    const y = this.top + this.answer * this.rowH;
+    this.add.rectangle(c.x + 2, y, c.width - 4, this.rowH - 2, COLORS.good, 0.22).setOrigin(0).setStrokeStyle(2, COLORS.good, 1);
+    termText(this, this.timeX - 8, y + Math.floor((this.rowH - 2 - 20) / 2), 'nyest >', 20, CSS.good).setOrigin(1, 0);
   }
 }

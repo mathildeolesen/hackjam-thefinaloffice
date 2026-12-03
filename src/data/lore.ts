@@ -10,8 +10,19 @@ export interface PersonLore {
   intro: string;
   /** Lines used when the person interrupts the player. */
   interruptLines: string[];
-  /** Lines used when the person hands over an issue (project people only; may be empty). */
-  issueLines: string[];
+  /**
+   * What the person says when handing over an issue, per minigame they give out
+   * (project people only; empty for the others).
+   */
+  issueLines: Partial<Record<MinigameKey, string[]>>;
+}
+
+/** One of the two consultants the player did not pick. They help instead of interrupting. */
+export interface TeammateLore {
+  /** Said when they help you. */
+  helpLines: string[];
+  /** Said when you ask again too soon. */
+  busyLines: string[];
 }
 
 export interface Lore {
@@ -30,6 +41,8 @@ export interface Lore {
     caughtLines: string[];
   };
   people: Record<NpcId, PersonLore>;
+  /** The playable consultants, when they are colleagues in the office instead of the player. */
+  teammates: Record<CharacterId, TeammateLore>;
   /** Shown on the black screen between days, indexed by day - 1 and cycled. */
   dayIntros: string[];
   /** Shown when a day is won (the version was delivered). */
@@ -106,12 +119,20 @@ export const LORE: Lore = {
         'Jeg har en tanke om hexagonal arkitektur. Den tar omtrent et kvarter å forklare.',
         'Vi skal kanskje skrive om alt i Rust. Ikke nå. Men la meg forklare hvorfor.',
       ],
-      issueLines: [
-        'PR-en din har 47 kommentarer. Det meste er stil, men noe er viktig.',
-        'Main er rød igjen. Noen merget rett til main. Jeg nevner ingen navn. Det var deg.',
-        'Testene feiler på final_v2. De passerte på final. Jeg vet ikke hvorfor. Fiks det.',
-        'Merge-konflikt i konfigfila. Begge versjonene heter «endelig». Lykke til.',
-      ],
+      issueLines: {
+        'code-review': [
+          'PR-en din har 47 kommentarer. Det meste er stil, men noe er viktig.',
+          'Kan du se over PR-en min? Den er liten. Bare 2000 linjer.',
+        ],
+        'merge-conflict': [
+          'Merge-konflikt i konfigfila. Begge versjonene heter «endelig». Lykke til.',
+          'Main er rød igjen. Noen merget rett til main. Jeg nevner ingen navn. Det var deg.',
+        ],
+        'fix-tests': [
+          'Testene feiler på final_v2. De passerte på final. Jeg vet ikke hvorfor. Fiks det.',
+          'Testene er røde. De var grønne før du kom på jobb. Tilfeldig? Neppe.',
+        ],
+      },
     },
     pm: {
       name: 'Ingrid',
@@ -124,12 +145,20 @@ export const LORE: Lore = {
         'Har du oppdatert statusen i Jira? Og i Excel? Og på tavla? Og i Teams?',
         'Vi må snakke om burndown-grafen. Den går feil vei. Eller er det oss?',
       ],
-      issueLines: [
-        'Kunden finner ikke den siste versjonen. Kan du peke ut hvilken som er final?',
-        'Vi trenger et nytt filnavn til leveransen. Noe som høres veldig endelig ut.',
-        'Denne saken har ligget «nesten ferdig» i tre sprinter. Kan du lukke den?',
-        'Thorvald har lovet kunden noe. Jeg vet ikke hva. Kan du se på denne?',
-      ],
+      issueLines: {
+        'which-final': [
+          'Kunden finner ikke den siste versjonen. Kan du peke ut hvilken som er final?',
+          'Denne saken har ligget «nesten ferdig» i tre sprinter. Kan du lukke den?',
+        ],
+        'name-version': [
+          'Vi trenger et nytt filnavn til leveransen. Noe som høres veldig endelig ut.',
+          'Thorvald har lovet kunden noe. Jeg vet ikke hva. Kan du se på denne?',
+        ],
+        'ship-final': [
+          'Jeg har skrevet «levert» i statusrapporten. Kan du gjøre det sant?',
+          'Alt er visst grønt nå. Trykk på knappen før noen ombestemmer seg.',
+        ],
+      },
     },
     customer: {
       name: 'Rune',
@@ -142,12 +171,20 @@ export const LORE: Lore = {
         'Det er ikke en ny funksjon, det er en presisering. Den er bare veldig stor.',
         'Kan det være klart til demo klokka tre? Det er bare en liten ting. Tror jeg.',
       ],
-      issueLines: [
-        'Det virker ikke. Jeg vet ikke hva som ikke virker, men det virker ikke.',
-        'Den gamle versjonen var bedre. Kan dere gå tilbake til den? Den som virket?',
-        'Vi må ha den endelige versjonen ut i produksjon. Nå. Før lunsj helst.',
-        'Det står «undefined» på forsiden. Er det en del av designet?',
-      ],
+      issueLines: {
+        'find-bug': [
+          'Det virker ikke. Jeg vet ikke hva som ikke virker, men det virker ikke.',
+          'Det står «undefined» på forsiden. Er det en del av designet?',
+        ],
+        rollback: [
+          'Den gamle versjonen var bedre. Kan dere gå tilbake til den? Den som virket?',
+          'I går virket alt. I dag virker ingenting. Kan vi få tilbake i går?',
+        ],
+        'ship-final': [
+          'Vi må ha den endelige versjonen ut i produksjon. Nå. Før lunsj helst.',
+          'Sjefen min spør om den er levert. Jeg har sagt ja. Er den det?',
+        ],
+      },
     },
     chatty: {
       name: 'Kjetil',
@@ -160,7 +197,7 @@ export const LORE: Lore = {
         'Apropos versjoner: har du hørt om semantisk versjonering? Noen burde prøve det.',
         'Kaffemaskinen er visst final_v4 nå. Den gamle var bedre. Som alt.',
       ],
-      issueLines: [],
+      issueLines: {},
     },
     otherproject: {
       name: 'Silje',
@@ -173,7 +210,7 @@ export const LORE: Lore = {
         'Vi kalte vår versjon 1.0.0. Bare sånn. Uten final i navnet. Modig, sant?',
         'Vil du se demoen vår? Den tar bare et kvarter. Den er veldig ferdig.',
       ],
-      issueLines: [],
+      issueLines: {},
     },
     hr: {
       name: 'Hege',
@@ -186,7 +223,33 @@ export const LORE: Lore = {
         'Har du registrert timene dine? Alle sammen? Også de fra i går klokka 23?',
         'Undersøkelsen er anonym. Men jeg ser at du ikke har svart.',
       ],
-      issueLines: [],
+      issueLines: {},
+    },
+  },
+  teammates: {
+    blazej: {
+      helpLines: [
+        'Kaffe? Jeg løp og hentet. Tok fire sekunder.',
+        'Her, ta min. Jeg har drukket seks allerede.',
+        'Dobbel espresso. Nå går du nesten like fort som meg.',
+      ],
+      busyLines: ['Vent litt, kaffemaskinen starter på nytt.', 'Jeg har akkurat løpt. Gi meg et halvt minutt.'],
+    },
+    mathilde: {
+      helpLines: [
+        'Lån gummianda mi. Den har allerede lest koden.',
+        'Ta anda. Forklar problemet til den, så ser du svaret selv.',
+        'Jeg har lest oppgaven din. Anda vet hva du skal se etter.',
+      ],
+      busyLines: ['Anda er opptatt. Kjetil forklarer den noe.', 'Jeg sitter i et møte jeg ikke klarte å si nei til.'],
+    },
+    torstein: {
+      helpLines: [
+        'Lån hodetelefonene mine. Ingen prater til en med hodetelefoner.',
+        'Ta disse. Spør noen likevel, peker du bare på øret.',
+        'Hodetelefoner på. Det er et nei uten at du må si det.',
+      ],
+      busyLines: ['Nei. Altså, ikke ennå. Kom tilbake om litt.', 'Jeg bruker dem selv nå. Ingrid er i nærheten.'],
     },
   },
   dayIntros: [
@@ -268,9 +331,31 @@ export const LORE: Lore = {
   },
 };
 
-/** Pick a line from a list, cycling safely for any index. */
+/** Lines not used yet, per list: every line comes up once before any of them repeats. */
+const unused = new WeakMap<string[], number[]>();
+const lastPicked = new WeakMap<string[], number>();
+
+/**
+ * Pick a line from a list. With an index it cycles safely for any number;
+ * without one it draws at random, but never the same line twice in a row and
+ * never a repeat before the whole list has been used.
+ */
 export function pickLine(lines: string[], index?: number): string {
   if (lines.length === 0) return '';
-  const i = index ?? Math.floor(Math.random() * lines.length);
-  return lines[((i % lines.length) + lines.length) % lines.length];
+  if (index !== undefined) return lines[((index % lines.length) + lines.length) % lines.length];
+  let bag = unused.get(lines);
+  if (!bag || bag.length === 0) {
+    bag = lines.map((_, i) => i);
+    for (let i = bag.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [bag[i], bag[j]] = [bag[j], bag[i]];
+    }
+    // The refilled bag must not start with the line that was just used.
+    const last = bag.length - 1;
+    if (bag.length > 1 && bag[last] === lastPicked.get(lines)) [bag[0], bag[last]] = [bag[last], bag[0]];
+    unused.set(lines, bag);
+  }
+  const i = bag.pop()!;
+  lastPicked.set(lines, i);
+  return lines[i];
 }

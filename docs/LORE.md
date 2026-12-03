@@ -80,12 +80,14 @@ Tech lead. Har tegnet arkitekturen på en tavle ingen får lov til å viske ut.
 - Jeg har en tanke om hexagonal arkitektur. Den tar omtrent et kvarter å forklare.
 - Vi skal kanskje skrive om alt i Rust. Ikke nå. Men la meg forklare hvorfor.
 
-**Når de gir deg et issue**
+**Når de gir deg et issue** (vises over figuren når du står ved personen, og øverst i minispillet)
 
-- PR-en din har 47 kommentarer. Det meste er stil, men noe er viktig.
-- Main er rød igjen. Noen merget rett til main. Jeg nevner ingen navn. Det var deg.
-- Testene feiler på final_v2. De passerte på final. Jeg vet ikke hvorfor. Fiks det.
-- Merge-konflikt i konfigfila. Begge versjonene heter «endelig». Lykke til.
+- Kodegjennomgang: PR-en din har 47 kommentarer. Det meste er stil, men noe er viktig.
+- Kodegjennomgang: Kan du se over PR-en min? Den er liten. Bare 2000 linjer.
+- Merge-konflikt: Merge-konflikt i konfigfila. Begge versjonene heter «endelig». Lykke til.
+- Merge-konflikt: Main er rød igjen. Noen merget rett til main. Jeg nevner ingen navn. Det var deg.
+- Fiks testene: Testene feiler på final_v2. De passerte på final. Jeg vet ikke hvorfor. Fiks det.
+- Fiks testene: Testene er røde. De var grønne før du kom på jobb. Tilfeldig? Neppe.
 
 ### Ingrid (Prosjektleder)
 
@@ -102,10 +104,12 @@ Prosjektleder. Har et møte om møtet, og en Jira-sak om Jira-sakene.
 
 **Når de gir deg et issue**
 
-- Kunden finner ikke den siste versjonen. Kan du peke ut hvilken som er final?
-- Vi trenger et nytt filnavn til leveransen. Noe som høres veldig endelig ut.
-- Denne saken har ligget «nesten ferdig» i tre sprinter. Kan du lukke den?
-- Thorvald har lovet kunden noe. Jeg vet ikke hva. Kan du se på denne?
+- Hvilken er final?: Kunden finner ikke den siste versjonen. Kan du peke ut hvilken som er final?
+- Hvilken er final?: Denne saken har ligget «nesten ferdig» i tre sprinter. Kan du lukke den?
+- Døp versjonen: Vi trenger et nytt filnavn til leveransen. Noe som høres veldig endelig ut.
+- Døp versjonen: Thorvald har lovet kunden noe. Jeg vet ikke hva. Kan du se på denne?
+- Lever final-versjonen: Jeg har skrevet «levert» i statusrapporten. Kan du gjøre det sant?
+- Lever final-versjonen: Alt er visst grønt nå. Trykk på knappen før noen ombestemmer seg.
 
 ### Rune (Kunden)
 
@@ -122,10 +126,12 @@ Kunden. Vet ikke helt hva han vil ha, men vet at det ikke er det han fikk.
 
 **Når de gir deg et issue**
 
-- Det virker ikke. Jeg vet ikke hva som ikke virker, men det virker ikke.
-- Den gamle versjonen var bedre. Kan dere gå tilbake til den? Den som virket?
-- Vi må ha den endelige versjonen ut i produksjon. Nå. Før lunsj helst.
-- Det står «undefined» på forsiden. Er det en del av designet?
+- Finn buggen: Det virker ikke. Jeg vet ikke hva som ikke virker, men det virker ikke.
+- Finn buggen: Det står «undefined» på forsiden. Er det en del av designet?
+- Rull tilbake: Den gamle versjonen var bedre. Kan dere gå tilbake til den? Den som virket?
+- Rull tilbake: I går virket alt. I dag virker ingenting. Kan vi få tilbake i går?
+- Lever final-versjonen: Vi må ha den endelige versjonen ut i produksjon. Nå. Før lunsj helst.
+- Lever final-versjonen: Sjefen min spør om den er levert. Jeg har sagt ja. Er den det?
 
 ### Kjetil (Den pratsomme kollegaen)
 
@@ -165,6 +171,34 @@ HR. Bryr seg veldig om trivselen din, særlig i form av skjemaer.
 - Vi har innført en stille time for fokus. Kan jeg fortelle deg om den? Lenge?
 - Har du registrert timene dine? Alle sammen? Også de fra i går klokka 23?
 - Undersøkelsen er anonym. Men jeg ser at du ikke har svart.
+
+## Lagkameratene
+
+De to konsulentene du ikke valgte, sitter på kontoret som kolleger. De avbryter deg aldri. Gå bort og trykk E, så hjelper de deg på sin måte. Etterpå må de ha en pause før de kan hjelpe igjen.
+
+### Blazej henter kaffe (du går fortere)
+
+- Kaffe? Jeg løp og hentet. Tok fire sekunder.
+- Her, ta min. Jeg har drukket seks allerede.
+- Dobbel espresso. Nå går du nesten like fort som meg.
+
+Opptatt: «Vent litt, kaffemaskinen starter på nytt.» / «Jeg har akkurat løpt. Gi meg et halvt minutt.»
+
+### Mathilde låner deg gummianda si (hint i neste minispill)
+
+- Lån gummianda mi. Den har allerede lest koden.
+- Ta anda. Forklar problemet til den, så ser du svaret selv.
+- Jeg har lest oppgaven din. Anda vet hva du skal se etter.
+
+Opptatt: «Anda er opptatt. Kjetil forklarer den noe.» / «Jeg sitter i et møte jeg ikke klarte å si nei til.»
+
+### Torstein låner deg hodetelefonene sine (ingen snakker til deg)
+
+- Lån hodetelefonene mine. Ingen prater til en med hodetelefoner.
+- Ta disse. Spør noen likevel, peker du bare på øret.
+- Hodetelefoner på. Det er et nei uten at du må si det.
+
+Opptatt: «Nei. Altså, ikke ennå. Kom tilbake om litt.» / «Jeg bruker dem selv nå. Ingrid er i nærheten.»
 
 ## Dagsintroer
 

@@ -16,9 +16,13 @@ const TONE: Record<ToastTone, { border: number; css: string; tag: string }> = {
   info: { border: COLORS.accent, css: CSS.accent, tag: '[i]' },
 };
 
-const SHOW_SECONDS = 2.5;
 const MAX_WIDTH = 760;
 const MAX_QUEUE = 6;
+
+/** Seconds a toast stays up: long enough to read it, so longer text gets more time. */
+function showSeconds(text: string): number {
+  return Phaser.Math.Clamp(1.6 + text.length * 0.035, 2.4, 5.5);
+}
 
 /** One toast at a time, sliding in at the top of the office area. */
 export class Toasts {
@@ -27,7 +31,8 @@ export class Toasts {
   private current: Phaser.GameObjects.Container | null = null;
   private currentText = '';
   private age = 0;
-  private life = SHOW_SECONDS;
+  private life = 2.4;
+  private held = false;
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
@@ -68,11 +73,23 @@ export class Toasts {
       .setDepth(HUD_DEPTH.toasts);
     this.currentText = next.text;
     this.age = 0;
-    // Hurry up when many toasts are waiting.
-    this.life = this.queue.length >= 2 ? 1.6 : SHOW_SECONDS;
+    // Hurry up a little when many toasts are waiting.
+    this.life = showSeconds(next.text) * (this.queue.length >= 2 ? 0.7 : 1);
   }
 
-  update(dt: number): void {
+  /**
+   * `hold` freezes the toasts while something covers them (a minigame). The toast
+   * that was up starts over afterwards, so nothing is shown where nobody can see it.
+   */
+  update(dt: number, hold = false): void {
+    if (hold) {
+      this.held = true;
+      return;
+    }
+    if (this.held) {
+      this.held = false;
+      this.age = Math.min(this.age, 0.18);
+    }
     if (!this.current) {
       this.showNext();
       if (!this.current) return;

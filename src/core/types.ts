@@ -45,6 +45,9 @@ export interface MinigameLaunchData {
   twist: 'thorvald' | null;
   /** Who gave the issue, e.g. "Kari (Tech lead)". */
   giverLabel: string;
+  /** First name of the giver and what they said when handing the issue over (shown in the header). */
+  giverName?: string;
+  issueLine?: string;
   issueNumber: number;
   onComplete: (result: MinigameResult) => void;
 }

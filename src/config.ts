@@ -52,8 +52,14 @@ export const BALANCE = {
   firstEventAfterSeconds: 25,
   /** Seconds between events: max(min, base - perDay * day), plus up to 'jitter'. */
   eventInterval: { base: 55, perDay: 5, min: 22, jitter: 10 },
-  /** From day 2 one random person gets a bigger field of view for the whole day. */
+  /** "Dagens vri" (data/dayTwists.ts) starts on this day. Day 1 is plain, so the player can learn. */
+  twistsFromDay: 2,
+  /** Field-of-view multiplier of the watcher on a "watcher" day. Grows a little each day. */
   dayFovBoost: { from: 1.3, perDay: 0.1, max: 1.7 },
+  /** The two consultants you did not pick: seconds before they can help, and between each time. */
+  teammate: { firstAfterSeconds: 8, cooldownSeconds: 45 },
+  /** Milliseconds the office stays on screen after the day is decided, so the result can be seen. */
+  dayEndHoldMs: { won: 1600, lost: 1400 },
   booster: {
     coffeeSeconds: 12,
     coffeeSpeedMultiplier: 1.5,
