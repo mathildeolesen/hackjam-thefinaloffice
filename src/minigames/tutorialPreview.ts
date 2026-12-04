@@ -162,9 +162,10 @@ const examples: Record<MinigameKey, { title: string; draw: (preview: Preview) =>
       for (let x = 12; x < 228; x += 12) box(x, 56, 6, 2, COLORS.bad);
       label(14, 70, '↑', CSS.accent, 26);
       box(35, 69, 193, 33, SELECTED, COLORS.accent);
-      label(42, 75, '+', CSS.good);
-      const log = label(59, 75, 'console.log', CSS.warn, 20);
-      label(59 + log.width, 75, "('test');", CSS.code, 20);
+      box(42, 81, 6, 6, COLORS.bad);
+      label(52, 76, '+', CSS.good, 18);
+      const log = label(65, 75, 'console.log', CSS.warn, 20);
+      label(65 + log.width, 75, "('test');", CSS.code, 20);
       box(236, 36, 144, 80, COLORS.panel, COLORS.border);
       label(246, 41, 'SJEKKLISTE', CSS.warn, 18);
       label(246, 63, 'x console.log', CSS.bad, 18);

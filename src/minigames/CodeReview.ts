@@ -250,10 +250,15 @@ export class CodeReviewMinigame extends BaseMinigame {
     super('mg-code-review');
   }
 
+  protected prepareChecklist(): readonly string[] {
+    const pool = this.level === 1 ? RULES.filter((r) => r.easy) : RULES;
+    this.rules = shuffle(pool).slice(0, RULE_COUNT[this.level]);
+    return this.rules.map((rule) => rule.label);
+  }
+
   protected build(): void {
     const c = this.content;
     this.rows = [];
-    this.rules = [];
     this.rowW = c.width - SIDE_W;
     this.cur = 0;
     this.mistakes = 0;
@@ -280,13 +285,13 @@ export class CodeReviewMinigame extends BaseMinigame {
       this.rows.push(this.makeRow(d, firstY + i * ROW_H, lineStart + i));
     });
 
-    // Hint: red dot on buggy lines (first one only on hint level 'one').
+    // Hint: red square on lines to reject (first one only on hint level 'one').
     let hinted = false;
     for (const r of this.rows) {
       if (r.bad && this.takeHint()) {
         hinted = true;
-        const dot = this.add.rectangle(5, ROW_H / 2 - 2, 6, 6, COLORS.bad).setOrigin(0.5);
-        r.box.add(dot);
+        const marker = this.add.rectangle(5, ROW_H / 2 - 2, 6, 6, COLORS.bad).setOrigin(0.5);
+        r.box.add(marker);
       }
     }
 
@@ -339,7 +344,7 @@ export class CodeReviewMinigame extends BaseMinigame {
       .setOrigin(0.5, 0)
       .setDepth(6);
     if (hinted) {
-      this.hintComment(c.centerX, by + 18, 'rød prikk = bug', 18).setOrigin(0.5, 0).setDepth(6);
+      this.hintComment(c.centerX, by + 18, 'rød firkant = avvis', 18).setOrigin(0.5, 0).setDepth(6);
     }
 
     // Keyboard.
@@ -380,11 +385,9 @@ export class CodeReviewMinigame extends BaseMinigame {
 
   // -------------------------------------------------------------------------
 
-  /** Pick this round's rules, then build the pull request out of them. */
+  /** Build the pull request from the rules the player already read. */
   private pickLines(): LineDef[] {
     const n = COUNT[this.level];
-    const pool = this.level === 1 ? RULES.filter((r) => r.easy) : RULES;
-    this.rules = shuffle(pool).slice(0, RULE_COUNT[this.level]);
 
     // Bad lines: take turns between the rules, so every rule on the list shows up.
     const badCount = Phaser.Math.Clamp(Math.round(n / 2) + Phaser.Math.Between(-1, 1), 2, n - 2);

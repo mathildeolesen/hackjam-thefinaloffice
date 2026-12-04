@@ -100,11 +100,11 @@ export const MINIGAMES: Record<MinigameKey, MinigameDef> = {
     sceneKey: 'mg-code-review',
     description: 'Følg sjekklista før linja når merge-streken.',
     level3: 'Flere regler, og linjer som ligner på regelbrudd.',
-    hint: 'Linjer med feil har en liten rød prikk.',
+    hint: 'En rød firkant viser en linje du skal avvise.',
     howTo: [
-      'Les sjekklista til høyre. Reglene varierer fra gang til gang.',
-      'Bruk R eller → for å avvise linjer som bryter en regel.',
-      'Bruk A eller ← for å godkjenne resten.',
+      'Les sjekklista før du starter. Den vises også underveis.',
+      'Avvis regelbrudd med R eller →. Godkjenn resten med A eller ←.',
+      'Rød firkant = avvis. Med lavere IQ kan umerkede linjer også ha feil.',
     ],
   },
   'ship-final': {

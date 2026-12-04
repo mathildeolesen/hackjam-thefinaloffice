@@ -40,9 +40,9 @@ export abstract class BaseMinigame extends Phaser.Scene {
   private timerFill!: Phaser.GameObjects.Rectangle;
   private timerWidth = 0;
   private twist: ThorvaldTwist | null = null;
-  /** False while the first-time tutorial is up: no timer, no game. */
+  /** False while a briefing is up: no timer, no game. */
   private started = false;
-  /** True while this scene holds the day clock for its tutorial. */
+  /** True while this scene holds the day clock for a briefing. */
   private holdingClock = false;
 
   /** Title shown in the header. */
@@ -52,6 +52,9 @@ export abstract class BaseMinigame extends Phaser.Scene {
 
   /** Build the game inside `this.content`. Called once per launch, after the frame is drawn. */
   protected abstract build(): void;
+
+  /** Pick this round's rules once when they need to be shown before play. */
+  protected prepareChecklist(): readonly string[] | null { return null; }
 
   /** Called every frame while the game runs. `dt` in seconds. */
   protected tick(_dt: number): void {}
@@ -128,8 +131,10 @@ export abstract class BaseMinigame extends Phaser.Scene {
       this.releaseClock();
     });
 
+    const checklist = this.prepareChecklist();
     const unseen = this.tutorialKeys().filter((k) => !state.tutorialsSeen.has(k));
-    if (unseen.length > 0) this.showTutorial(unseen);
+    if (unseen.length > 0) this.showTutorial(unseen, checklist);
+    else if (checklist) this.showChecklist(checklist);
     else this.begin();
   }
 
@@ -164,23 +169,17 @@ export abstract class BaseMinigame extends Phaser.Scene {
    * before anything starts. The minigame timer and the day clock both wait until
    * the player presses Enter/Space or clicks.
    */
-  private showTutorial(unseen: string[]): void {
+  private showTutorial(unseen: string[], checklist: readonly string[] | null): void {
     const p = LAYOUT.minigamePanel;
     const top = p.y + HEADER_H;
     const bottom = p.y + p.h - FOOTER_H;
     const left = p.x + 24;
     const right = p.x + p.w - 24;
-    const overlay = this.add.container(0, 0).setDepth(40);
-
-    if (!state.paused) {
-      state.setPaused(true);
-      this.holdingClock = true;
-    }
-
-    const bg = this.add.rectangle(p.x + 2, top, p.w - 4, bottom - top, COLORS.panel)
-      .setOrigin(0)
-      .setInteractive({ useHandCursor: true });
-    overlay.add(bg);
+    const overlay = this.showBriefing(checklist ? 'NESTE' : 'START', () => {
+      for (const k of unseen) state.tutorialsSeen.add(k);
+      if (checklist) this.showChecklist(checklist);
+      else this.startAfterBriefing();
+    });
 
     const def = MINIGAMES[this.mg.key];
     const showGame = unseen.includes(this.mg.key);
@@ -209,6 +208,50 @@ export abstract class BaseMinigame extends Phaser.Scene {
       const flavor = LORE.minigames[this.mg.key].flavor;
       overlay.add(termText(this, left, bottom - 76, `// ${flavor}`, 20, CSS.comment));
     }
+  }
+
+  private showChecklist(rules: readonly string[]): void {
+    const overlay = this.showBriefing('START', () => this.startAfterBriefing());
+    const p = LAYOUT.minigamePanel;
+    const left = p.x + 24;
+    const top = p.y + HEADER_H;
+    const listY = top + 54;
+    const rowH = 36;
+    const listH = 38 + rules.length * rowH + 8;
+
+    overlay.add([
+      pixelText(this, left, top + 18, 'SJEKKLISTE FOR DENNE RUNDEN', 14, CSS.warn),
+      this.add.rectangle(left, listY, p.w - 48, listH, COLORS.bg).setOrigin(0).setStrokeStyle(1, COLORS.border),
+      termText(this, left + 16, listY + 8, 'Avvis linjer med', 22, CSS.muted),
+    ]);
+    rules.forEach((rule, index) => {
+      const y = listY + 38 + index * rowH;
+      overlay.add([
+        this.add.rectangle(left + 16, y, p.w - 80, rowH - 4, COLORS.panel).setOrigin(0),
+        termText(this, left + 28, y + 3, '×', 24, CSS.bad),
+        termText(this, left + 54, y + 3, rule, 24, CSS.ink),
+      ]);
+    });
+    overlay.add(termText(this, left, listY + listH + 10, 'Godkjenn resten. Sjekklista er synlig mens koden ruller.', 22, CSS.code));
+  }
+
+  /** Draw a briefing and wait for a fresh confirmation before proceeding. */
+  private showBriefing(action: 'NESTE' | 'START', onContinue: () => void): Phaser.GameObjects.Container {
+    if (!state.paused) {
+      state.setPaused(true);
+      this.holdingClock = true;
+    }
+
+    const p = LAYOUT.minigamePanel;
+    const top = p.y + HEADER_H;
+    const bottom = p.y + p.h - FOOTER_H;
+    const left = p.x + 24;
+    const right = p.x + p.w - 24;
+    const overlay = this.add.container(0, 0).setDepth(40);
+    const bg = this.add.rectangle(p.x + 2, top, p.w - 4, bottom - top, COLORS.panel)
+      .setOrigin(0)
+      .setInteractive({ useHandCursor: true });
+    overlay.add(bg);
 
     const buttonW = 278;
     overlay.add([
@@ -218,7 +261,7 @@ export abstract class BaseMinigame extends Phaser.Scene {
       termText(this, left + 20, bottom - 31, 'Klokka står stille til du starter.', 20, CSS.muted),
       this.add.rectangle(right - buttonW, bottom - 37, buttonW, 32, COLORS.panelLight).setOrigin(0)
         .setStrokeStyle(1, COLORS.accent),
-      pixelText(this, right - buttonW + 11, bottom - 27, 'START', 12, CSS.accent),
+      pixelText(this, right - buttonW + 11, bottom - 27, action, 12, CSS.accent),
       termText(this, right - 11, bottom - 30, 'Enter / Space / klikk', 18, CSS.ink).setOrigin(1, 0),
     ]);
 
@@ -226,24 +269,31 @@ export abstract class BaseMinigame extends Phaser.Scene {
     const kb = this.input.keyboard;
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat) return;
-      if (e.key === 'Enter' || e.key === ' ' || e.code === 'Space') close();
+      if (e.key === 'Enter' || e.key === ' ' || e.code === 'Space') {
+        e.stopPropagation();
+        close();
+      }
     };
     const close = () => {
       if (done) return;
       done = true;
       kb?.off('keydown', onKey);
-      for (const k of unseen) state.tutorialsSeen.add(k);
       overlay.destroy();
-      this.releaseClock();
       Audio.sfx('select');
-      // Build the game a moment later so the key or click that closed the tutorial
-      // never reaches the minigame (Space/Enter mean "ship it" in some of them).
-      this.time.delayedCall(150, () => {
-        if (!this.finished) this.begin();
-      });
+      onContinue();
     };
     kb?.on('keydown', onKey);
     bg.once('pointerdown', close);
+    return overlay;
+  }
+
+  private startAfterBriefing(): void {
+    // Let the confirming input clear before the game installs its controls.
+    this.time.delayedCall(150, () => {
+      if (this.finished) return;
+      this.releaseClock();
+      this.begin();
+    });
   }
 
   private releaseClock(): void {
