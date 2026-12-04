@@ -2,7 +2,16 @@
 
 Et 2D-spill i pikselkunst der du spiller en utvikler som må levere den endelige versjonen før klokka 16, mens sjefen Thorvald og kollegene stadig kommer med nye oppgaver og avbrytelser. Laget til hackjam.
 
-## Kjør spillet
+
+## Spill The Final Office
+
+**Vil du se hvordan første versjon så ut?** [Spill originalversjonen fra Hack & Jam 2026 (v1.0)](https://mathildeolesen.github.io/hackjam-thefinaloffice/v1.0/)
+
+**Klar for en runde på kontoret slik det er nå?** [Spill nyeste versjon](https://mathildeolesen.github.io/hackjam-thefinaloffice/)  
+Her finner du et forbedret spill etter hvert som kontoret utvikles videre, blant annet *nye oppgaver*, *oppgradert grafikk*, og mye mer!
+
+
+## Kjør spillet lokalt
 
 Krever Node.js 20 eller nyere.
 
