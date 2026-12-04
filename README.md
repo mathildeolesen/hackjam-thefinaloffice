@@ -25,6 +25,7 @@ Bygg en statisk versjon til `dist/` med `npm run build`.
 | N | Si nei når noen vil snakke med deg |
 | P / Esc | Pause |
 | M | Lyd av og på |
+| Z | Bytt mellom oversikt og nærbilde på kontoret |
 
 Fyll progressbaren før klokka 16. Den synker hele tiden fordi kravene endrer seg, og blir den tom, har du gjort en drittjobb. Full bar betyr at versjonen er levert, og neste dag kommer en ny «final».
 

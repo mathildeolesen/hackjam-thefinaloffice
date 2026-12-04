@@ -12,7 +12,9 @@ import { BottomBar } from '../ui/hud/BottomBar';
 import { ConversationBox } from '../ui/hud/ConversationBox';
 import { Toasts, type ToastTone } from '../ui/hud/Toasts';
 import { PauseOverlay } from '../ui/hud/PauseOverlay';
+import { OfficeIndicators } from '../ui/hud/OfficeIndicators';
 import { HUD_DEPTH } from '../ui/hud/hudUtil';
+import type { OfficeScene } from './OfficeScene';
 
 const MINIGAME_KEYS: string[] = Object.values(MINIGAMES).map((m) => m.sceneKey);
 /** Minigames where the player types letters: P and M must reach the minigame there. */
@@ -30,6 +32,7 @@ export class HudScene extends Phaser.Scene {
   private bottom!: BottomBar;
   private conv!: ConversationBox;
   private toasts!: Toasts;
+  private officeIndicators!: OfficeIndicators;
   private pauseOverlay!: PauseOverlay;
   private eventFlash!: Phaser.GameObjects.Graphics;
   private eventFlashT = 0;
@@ -52,6 +55,7 @@ export class HudScene extends Phaser.Scene {
     this.bottom = new BottomBar(this);
     this.conv = new ConversationBox(this);
     this.toasts = new Toasts(this);
+    this.officeIndicators = new OfficeIndicators(this);
     this.pauseOverlay = new PauseOverlay(this);
     this.eventFlash = this.add.graphics().setDepth(HUD_DEPTH.floats).setVisible(false);
 
@@ -79,12 +83,15 @@ export class HudScene extends Phaser.Scene {
       if (!this.hudPaused) this.setPause(true);
     };
     this.game.events.on(Phaser.Core.Events.BLUR, onBlur);
+    // The office camera has rendered and followed the player before this scene renders.
+    this.events.on(Phaser.Scenes.Events.PRE_RENDER, this.updateOfficeIndicators, this);
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       for (const [name, fn] of this.stateHandlers) state.off(name, fn);
       this.stateHandlers = [];
       kb?.off('keydown', onKey);
       this.game.events.off(Phaser.Core.Events.BLUR, onBlur);
+      this.events.off(Phaser.Scenes.Events.PRE_RENDER, this.updateOfficeIndicators, this);
       if (this.hudPaused) {
         // Stopped while paused (e.g. Q to menu): never leave the global clock frozen.
         state.setPaused(false);
@@ -250,6 +257,16 @@ export class HudScene extends Phaser.Scene {
   }
 
   // ---------------------------------------------------------------- loop
+
+  private updateOfficeIndicators(): void {
+    const day = state.day;
+    if (!day?.running || day.inMinigame || state.paused || !this.scene.isActive(SCENES.office)) {
+      this.officeIndicators.update();
+      return;
+    }
+    const office = this.scene.get(SCENES.office) as OfficeScene;
+    this.officeIndicators.update(office.cameras.main.worldView, office.getNavigationTargets());
+  }
 
   update(_time: number, deltaMs: number): void {
     if (!state.day) return;

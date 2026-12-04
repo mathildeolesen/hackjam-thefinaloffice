@@ -7,8 +7,8 @@ import type { BoosterId, RandomEventId } from '../../core/types';
 import { COLORS, CSS, pixelText, termText } from '../theme';
 import { HUD_DEPTH, mixColor } from './hudUtil';
 
-const CONTROLS_FULL = 'WASD/piler: gå · E: ta issue · Space: gjem deg · N: si nei · P: pause · M: lyd';
-const CONTROLS_SHORT = 'WASD gå · E issue · Space gjem · N nei · P pause · M lyd';
+const CONTROLS_FULL = 'WASD/piler: gå · E: ta issue · Space: gjem deg · N: si nei · P: pause · M: lyd · Z: zoom';
+const CONTROLS_SHORT = 'WASD gå · E issue · Space gjem · N nei · P pause · M lyd · Z zoom';
 const CONTROLS_TINY = 'P: pause · M: lyd';
 
 interface ChipSpec {

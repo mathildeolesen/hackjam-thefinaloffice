@@ -3,6 +3,7 @@ import { COLORS } from '../theme';
 
 /** Depths inside the HUD scene. */
 export const HUD_DEPTH = {
+  indicators: 3,
   conversation: 5,
   bars: 10,
   floats: 15,

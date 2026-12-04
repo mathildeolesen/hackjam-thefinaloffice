@@ -44,6 +44,7 @@ import { buildWorld } from '../office/world';
 import { Npc } from '../office/Npc';
 
 const DEG = Math.PI / 180;
+const CLOSE_UP_ZOOM = 1.5;
 /** Seconds of being in view before the person starts talking. */
 const SPOT_SECONDS = 0.4;
 /** Per-person cooldown after a conversation. */
@@ -97,6 +98,10 @@ interface FloorBooster {
   shadow: Phaser.GameObjects.Ellipse;
   glow: Phaser.GameObjects.Ellipse;
 }
+
+export type OfficeTarget = { x: number; y: number } & (
+  { kind: 'issue'; number: number } | { kind: 'booster' | 'teammate'; id: BoosterId }
+);
 
 type Keys = Record<'W' | 'A' | 'S' | 'D' | 'UP' | 'DOWN' | 'LEFT' | 'RIGHT' | 'SPACE' | 'E' | 'N', Phaser.Input.Keyboard.Key>;
 
@@ -164,6 +169,7 @@ export class OfficeScene extends Phaser.Scene {
   private ledTimer = 0;
   private brokenShown = false;
   private visitTint!: Phaser.GameObjects.Rectangle;
+  private closeUp = false;
   private headphones!: Phaser.GameObjects.Image;
   private prompt!: Phaser.GameObjects.Text;
   /** What the giver says about the issue you are standing next to. */
@@ -185,7 +191,6 @@ export class OfficeScene extends Phaser.Scene {
     const cam = this.cameras.main;
     cam.setViewport(o.x, o.y, o.w, o.h);
     cam.setBounds(0, 0, WORLD_W, WORLD_H);
-    cam.setScroll(0, 0);
     cam.setBackgroundColor(COLORS.bg);
     this.physics.world.setBounds(0, 0, WORLD_W, WORLD_H);
 
@@ -209,6 +214,7 @@ export class OfficeScene extends Phaser.Scene {
     this.cones = this.add.graphics().setDepth(-50);
 
     this.createPlayer();
+    this.applyOfficeZoom();
     this.physics.add.collider(this.player, zones);
     this.createNpcs();
     this.createMates();
@@ -217,6 +223,12 @@ export class OfficeScene extends Phaser.Scene {
 
     const kb = this.input.keyboard!;
     this.keys = kb.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,SPACE,E,N') as Keys;
+    kb.on('keydown-Z', (event: KeyboardEvent) => {
+      if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || state.paused) return;
+      event.stopPropagation();
+      this.closeUp = !this.closeUp;
+      this.applyOfficeZoom();
+    });
 
     this.onState('conversation-start', (c: ConversationState) => this.onConversationStart(c));
     this.onState('conversation-end', () => this.onConversationEnd());
@@ -288,6 +300,33 @@ export class OfficeScene extends Phaser.Scene {
     s.setCollideWorldBounds(true);
     s.setDepth(s.y);
     this.player = s;
+  }
+
+  private applyOfficeZoom(): void {
+    const camera = this.cameras.main;
+    if (this.closeUp) camera.setZoom(CLOSE_UP_ZOOM).startFollow(this.player, true);
+    else camera.stopFollow().setZoom(1).setScroll(0, 0);
+  }
+
+  /** Currently available interactions the close-up camera can point to. */
+  getNavigationTargets(): OfficeTarget[] {
+    if (this.cameras.main.zoom <= 1) return [];
+
+    const targets: OfficeTarget[] = [];
+    if (!state.isBuildBroken()) {
+      for (const slot of this.issues) {
+        if (slot.open && slot.lock <= 0 && slot.bubble.visible) {
+          targets.push({ kind: 'issue', number: slot.open.number, x: slot.bubble.x, y: slot.bubble.y });
+        }
+      }
+    }
+    for (const { id, icon } of this.floorBoosters) {
+      targets.push({ kind: 'booster', id, x: icon.x, y: icon.y });
+    }
+    for (const { def, wait, bubble } of this.mates) {
+      if (wait <= 0 && bubble.visible) targets.push({ kind: 'teammate', id: def.gives, x: bubble.x, y: bubble.y });
+    }
+    return targets;
   }
 
   private createNpcs(): void {
