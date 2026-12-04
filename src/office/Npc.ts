@@ -4,7 +4,7 @@
 
 import Phaser from 'phaser';
 import type { PersonId } from '../core/types';
-import { CHAR_ORIGIN_Y, WALK_CYCLE, charKey, type Dir } from './textures';
+import { WALK_CYCLE, alignCharacterFeet, charKey, type Dir } from './textures';
 import { angleDiff, pathFree, type NpcHome, type Pt, type Rect, type RoutePoint } from './layout';
 
 const DEG = Math.PI / 180;
@@ -70,7 +70,8 @@ export class Npc<Id extends string = PersonId> {
       this.routeIdx = 0;
       this.routePause = this.route[0].pause ?? 0;
     }
-    this.sprite = scene.add.image(this.x, this.y, charKey(this.skin, 'down', 0)).setOrigin(0.5, CHAR_ORIGIN_Y);
+    this.sprite = scene.add.image(this.x, this.y, charKey(this.skin, 'down', 0));
+    alignCharacterFeet(this.sprite);
     this.syncSprite();
   }
 
@@ -216,7 +217,10 @@ export class Npc<Id extends string = PersonId> {
     const { dir, flip } = this.dir();
     const frame = this.moving ? WALK_CYCLE[Math.floor(this.stepDist / 7) % WALK_CYCLE.length] : 0;
     const key = charKey(this.skin, dir, frame);
-    if (this.sprite.texture.key !== key) this.sprite.setTexture(key);
+    if (this.sprite.texture.key !== key) {
+      this.sprite.setTexture(key);
+      alignCharacterFeet(this.sprite);
+    }
     this.sprite.setFlipX(flip);
     this.sprite.setPosition(Math.round(this.x), Math.round(this.y));
     this.sprite.setDepth(this.y);

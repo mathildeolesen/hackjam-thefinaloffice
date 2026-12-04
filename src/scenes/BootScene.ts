@@ -9,7 +9,13 @@ import { THORVALD_PORTRAIT_KEY, createThorvaldPortrait } from '../art/thorvaldPo
 import { Audio } from '../audio/Audio';
 import { CSS, pixelText } from '../ui/theme';
 
-/** Loads the portraits and fonts, creates generated art, then opens the menu. */
+const officeCharacterSprites = import.meta.glob<string>('../art/office/*/of-ch-*.png', {
+  eager: true,
+  import: 'default',
+  query: '?url',
+});
+
+/** Loads the artwork and fonts, then opens the menu. */
 export class BootScene extends Phaser.Scene {
   constructor() {
     super(SCENES.boot);
@@ -21,6 +27,12 @@ export class BootScene extends Phaser.Scene {
     this.load.image('portrait-blazej', blazejUrl);
     this.load.image('portrait-mathilde', mathildeUrl);
     this.load.image(THORVALD_PORTRAIT_KEY, thorvaldUrl);
+
+    // The filenames match the texture keys used by the existing walk cycle.
+    for (const [path, url] of Object.entries(officeCharacterSprites)) {
+      const key = path.slice(path.lastIndexOf('/') + 1, -4);
+      this.load.image(key, url);
+    }
   }
 
   create(): void {

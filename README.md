@@ -45,7 +45,8 @@ De to du ikke velger, sitter på kontoret som kolleger. De avbryter deg aldri. G
 
 ## Kode
 
-- Phaser 3 + TypeScript + Vite. All grafikk unntatt portrettene og all 8-bit-musikk lages i koden.
+- Phaser 3 + TypeScript + Vite. Mesteparten av grafikken og all 8-bit-musikken lages i koden. Portrettene og kontorspriter for Blazej, Mathilde, Torstein og Thorvald lastes inn fra PNG-filer.
+- Kontorspriter i `src/art/office/` bruker 2× oppløsning. De samme bildefilene brukes i oversikten og i nærbildet.
 - `src/config.ts` har alle balansetall (dagens lengde, hvor fort baren synker, poeng).
 - `src/core/GameState.ts` eier klokka, progressbaren, boostere, hendelser og samtaler.
 - `src/core/flow.ts` styrer overgangene mellom scenene og starter minispillene.

@@ -31,10 +31,11 @@ import {
   type Rect,
 } from '../office/layout';
 import {
-  CHAR_ORIGIN_Y,
   WALK_CYCLE,
+  alignCharacterFeet,
   boosterKey,
   charKey,
+  characterTopY,
   crouchKey,
   ensureOfficeTextures,
   playerSkin,
@@ -293,13 +294,24 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   private createPlayer(): void {
-    const s = this.physics.add.sprite(PLAYER_START.x, PLAYER_START.y, charKey(this.playerSkin, 'up', 0));
-    s.setOrigin(0.5, CHAR_ORIGIN_Y);
-    s.body.setSize(16, 10);
-    s.body.setOffset(8, 37);
-    s.setCollideWorldBounds(true);
-    s.setDepth(s.y);
-    this.player = s;
+    const player = this.physics.add.sprite(PLAYER_START.x, PLAYER_START.y, charKey(this.playerSkin, 'up', 0));
+    player.setCollideWorldBounds(true);
+    player.setDepth(player.y);
+    this.player = player;
+    this.alignStandingPlayer();
+    player.body.updateFromGameObject();
+  }
+
+  private alignStandingPlayer(): void {
+    const { player } = this;
+    alignCharacterFeet(player);
+    // Arcade scales the body with the sprite. Convert the foot box to texture pixels.
+    const width = 16 / player.scaleX;
+    const height = 10 / player.scaleY;
+    if (player.body.sourceWidth !== width || player.body.sourceHeight !== height) {
+      player.body.setSize(width, height, false);
+    }
+    player.body.setOffset(player.displayOriginX - width / 2, player.displayOriginY - height);
   }
 
   private applyOfficeZoom(): void {
@@ -678,7 +690,10 @@ export class OfficeScene extends Phaser.Scene {
       }
       const showMark = npc.alert > 0 && !npc.talking;
       mark.setVisible(showMark);
-      if (showMark) mark.setPosition(Math.round(npc.x), Math.round(npc.y - 50 - Math.abs(Math.sin(this.clock * 14)) * 3));
+      if (showMark) {
+        const y = characterTopY(npc.sprite) - 3 - Math.abs(Math.sin(this.clock * 14)) * 3;
+        mark.setPosition(Math.round(npc.x), Math.round(y));
+      }
     }
   }
 
@@ -721,7 +736,7 @@ export class OfficeScene extends Phaser.Scene {
     this.player.body.enable = false;
     this.player.setTexture(crouchKey(this.playerSkin));
     this.player.setFlipX(false);
-    this.player.setOrigin(0.5, 1);
+    alignCharacterFeet(this.player, true);
     this.player.setPosition(d.x + d.w / 2, d.y + DESK_H - 1);
     this.player.setDepth(this.deskDepth[this.hideDesk] - 0.5);
     this.player.setTint(0xb8b8d0);
@@ -732,11 +747,12 @@ export class OfficeScene extends Phaser.Scene {
     state.setHiding(false);
     Audio.sfx('hide');
     this.player.clearTint();
-    this.player.setOrigin(0.5, CHAR_ORIGIN_Y);
     this.player.setTexture(charKey(this.playerSkin, 'down', 0));
+    this.alignStandingPlayer();
     this.pDir = 'down';
     this.player.body.enable = true;
     this.player.body.reset(this.standPos.x, this.standPos.y);
+    this.player.body.updateFromGameObject();
     this.player.setDepth(this.player.y);
   }
 
@@ -747,7 +763,7 @@ export class OfficeScene extends Phaser.Scene {
     this.hideT += dt;
     const frac = Math.min(1, this.hideT / total);
     const x = Math.round(this.player.x - 16);
-    const y = Math.round(this.player.y - 58);
+    const y = Math.round(characterTopY(this.player) - 11);
     this.hideBar.fillStyle(COLORS.bg, 0.9).fillRect(x - 1, y - 1, 34, 6);
     this.hideBar.fillStyle(COLORS.accent, 1).fillRect(x, y, Math.round(32 * frac), 4);
     if (frac >= 1) this.finishHide();
@@ -795,7 +811,10 @@ export class OfficeScene extends Phaser.Scene {
     const reallyMoving = moving && this.player.body.velocity.lengthSq() > 1;
     const frame = reallyMoving ? WALK_CYCLE[Math.floor(this.pStep / 9) % WALK_CYCLE.length] : 0;
     const key = charKey(this.playerSkin, this.pDir, frame);
-    if (this.player.texture.key !== key) this.player.setTexture(key);
+    if (this.player.texture.key !== key) {
+      this.player.setTexture(key);
+      this.alignStandingPlayer();
+    }
     this.player.setFlipX(this.pFlip);
     this.player.setDepth(this.player.y);
   }
@@ -894,13 +913,16 @@ export class OfficeScene extends Phaser.Scene {
 
     const hp = state.hasBooster('headphones') && this.hideState !== 'hidden';
     this.headphones.setVisible(hp);
-    if (hp) this.headphones.setPosition(Math.round(this.player.x), Math.round(this.player.y - 41)).setDepth(this.player.depth + 0.1);
+    if (hp) {
+      const y = characterTopY(this.player) + 6;
+      this.headphones.setPosition(Math.round(this.player.x), Math.round(y)).setDepth(this.player.depth + 0.1);
+    }
 
     // Speech bubble over whoever is talking.
     const talker = this.talkingId ? this.npcById.get(this.talkingId) : undefined;
     this.talkBubble.setVisible(!!talker);
     if (talker) {
-      this.talkBubble.setPosition(Math.round(talker.x), Math.round(talker.y - 62));
+      this.talkBubble.setPosition(Math.round(talker.x), Math.round(characterTopY(talker.sprite) - 15));
       this.talkText.setText('.'.repeat(1 + (Math.floor(this.clock * 4) % 3)).padEnd(3, ' '));
     }
   }
@@ -997,7 +1019,8 @@ export class OfficeScene extends Phaser.Scene {
       if (this.prompt.style.color !== color) this.prompt.setColor(color);
       const half = this.prompt.width / 2;
       const x = Phaser.Math.Clamp(Math.round(this.player.x), Math.ceil(half) + 4, WORLD_W - Math.ceil(half) - 4);
-      const headY = this.hideState === 'hidden' ? this.player.y - 26 : this.player.y - 52;
+      const gap = this.hideState === 'hidden' ? 2 : 5;
+      const headY = characterTopY(this.player) - gap;
       const y = Math.max(this.prompt.height + 4, Math.round(headY - (this.hideState === 'entering' ? 10 : 0)));
       this.prompt.setPosition(x, y).setVisible(true);
     } else {

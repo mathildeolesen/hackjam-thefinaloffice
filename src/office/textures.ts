@@ -49,11 +49,24 @@ export interface Look {
   hoodie: boolean;
 }
 
-/** Logical size of a character frame. Feet are at row 23. */
+/** Logical size of a generated character frame. Feet are at row 23. */
 export const CHAR_W = 16;
 export const CHAR_H = 26;
-/** Sprite origin so that (x, y) is the feet position. */
-export const CHAR_ORIGIN_Y = 47 / (CHAR_H * PX);
+
+type CharacterSprite = Phaser.GameObjects.Image | Phaser.GameObjects.Sprite;
+
+/** Authored frames use two texture pixels per world unit. Generated sprites use one. */
+export function alignCharacterFeet(sprite: CharacterSprite, crouching = false): void {
+  const authoredHeight = crouching ? 48 : 120;
+  const pixelRatio = sprite.height === authoredHeight ? 2 : 1;
+  const padding = crouching ? 0 : 5 * pixelRatio;
+  sprite.setScale(1 / pixelRatio);
+  sprite.setDisplayOrigin(sprite.width / 2, sprite.height - padding);
+}
+
+export function characterTopY(sprite: CharacterSprite): number {
+  return sprite.y - sprite.displayOriginY * sprite.scaleY;
+}
 
 export type Dir = 'down' | 'up' | 'side';
 export const WALK_CYCLE = [1, 0, 2, 0];
