@@ -1,10 +1,19 @@
-# Bygger spillet og publiserer det på GitHub Pages ved hver push til main.
+# Bygger spillet og publiserer ALLE versjoner på GitHub Pages.
 # Krever et offentlig repo (gratis) og Settings → Pages → Source: "GitHub Actions".
+#
+#   /                 → nyeste versjon (main)
+#   /v1.0/            → frosset versjon fra taggen v1.0
+#   /versions.html    → oversikt over alle versjoner
+#
+# Viktig: actions/deploy-pages erstatter HELE nettstedet ved hver deploy.
+# Derfor bygger hver kjøring main + alle v*-tagger på nytt, slik at gamle
+# versjoner aldri blir slettet av en push til main.
 name: Publiser til GitHub Pages
 
 on:
   push:
     branches: [main]
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -21,15 +30,73 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Hele historikken, ellers finnes ikke taggene i kjøringen.
+          fetch-depth: 0
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - run: npm run build
+
+      - name: Bygg main og alle v*-tagger
+        run: |
+          set -euo pipefail
+
+          SITE="$RUNNER_TEMP/site"
+          rm -rf "$SITE"
+          mkdir -p "$SITE"
+
+          build_ref () {
+            ref="$1"
+            dest="$2"
+            echo "::group::Bygger $ref → /$dest"
+            git checkout --force --detach "$ref"
+            rm -rf dist
+            npm ci
+            npm run build
+            mkdir -p "$SITE/$dest"
+            cp -R dist/. "$SITE/$dest/"
+            rm -rf dist
+            echo "::endgroup::"
+          }
+
+          # Nyeste versjon ligger i roten, så eksisterende lenker fortsatt virker.
+          build_ref origin/main ""
+
+          for tag in $(git tag --list 'v*' --sort=-v:refname); do
+            build_ref "$tag" "$tag"
+          done
+
+      - name: Lag versjonsoversikt
+        run: |
+          set -euo pipefail
+          SITE="$RUNNER_TEMP/site"
+          {
+            echo '<!doctype html>'
+            echo '<html lang="nb"><head><meta charset="utf-8">'
+            echo '<meta name="viewport" content="width=device-width, initial-scale=1">'
+            echo '<title>The Final Office — versjoner</title>'
+            echo '<style>'
+            echo 'body{margin:0;min-height:100vh;display:grid;place-items:center;'
+            echo 'background:#0d0e17;color:#e8e8f2;font-family:system-ui,sans-serif}'
+            echo 'h1{font-size:1.5rem;letter-spacing:.04em}'
+            echo 'ul{list-style:none;padding:0;line-height:2.4}'
+            echo 'a{color:#7ef0c0;text-decoration:none}a:hover{text-decoration:underline}'
+            echo 'span{opacity:.55;font-size:.85em}'
+            echo '</style></head><body><main>'
+            echo '<h1>The Final Office</h1><ul>'
+            echo '<li><a href="./">Nyeste versjon</a> <span>main</span></li>'
+            for tag in $(git tag --list 'v*' --sort=-v:refname); do
+              date=$(git log -1 --format=%ad --date=short "$tag")
+              echo "<li><a href=\"./$tag/\">$tag</a> <span>$date</span></li>"
+            done
+            echo '</ul></main></body></html>'
+          } > "$SITE/versions.html"
+
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: ${{ runner.temp }}/site
 
   deploy:
     needs: build
