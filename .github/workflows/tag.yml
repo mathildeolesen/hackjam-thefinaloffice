@@ -1,0 +1,20 @@
+# Kjører når en v*-tagg pushes, og gjør ikke noe selv.
+#
+# Den finnes bare for at "Publiser til GitHub Pages" skal kunne starte via
+# workflow_run. Et deploy som trigges direkte av en tagg blir avvist, fordi
+# github-pages-miljøet bare tillater main å deploye. workflow_run kjører
+# alltid på main, så da går det gjennom.
+#
+# Du trenger aldri å røre denne filen: tagg som før, så publiseres versjonen
+# automatisk.
+name: Ny versjonstagg
+
+on:
+  push:
+    tags: ['v*']
+
+jobs:
+  varsle:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Taggen ${{ github.ref_name }} er pushet. Pages bygges nå på nytt fra main."

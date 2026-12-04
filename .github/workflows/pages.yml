@@ -13,7 +13,11 @@ name: Publiser til GitHub Pages
 on:
   push:
     branches: [main]
-    tags: ['v*']
+  # Tagger kan ikke deploye direkte: github-pages-miljøet tillater bare main.
+  # Derfor trigges denne av tag.yml via workflow_run, som alltid kjører på main.
+  workflow_run:
+    workflows: ["Ny versjonstagg"]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
