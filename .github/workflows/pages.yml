@@ -2,7 +2,7 @@
 # Krever et offentlig repo (gratis) og Settings → Pages → Source: "GitHub Actions".
 #
 #   /                 → nyeste versjon (main)
-#   /v1.0/            → frosset versjon fra taggen v1.0
+#   /v1.0/            → frosset versjon fra taggen v1.0, med traileren som the-final-office-trailer.mp4
 #   /versions.html    → oversikt over alle versjoner
 #
 # Viktig: actions/deploy-pages erstatter HELE nettstedet ved hver deploy.
@@ -67,6 +67,9 @@ jobs:
           for tag in $(git tag --list 'v*' --sort=-v:refname); do
             build_ref "$tag" "$tag"
           done
+
+          # Traileren hører til v1.0. Som vanlig MP4 spilles den rett i nettleseren.
+          git show v1.0:trailer/the-final-office-trailer.mp4 > "$SITE/v1.0/the-final-office-trailer.mp4"
 
       - name: Lag versjonsoversikt
         run: |
