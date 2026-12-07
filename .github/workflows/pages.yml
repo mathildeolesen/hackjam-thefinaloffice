@@ -68,8 +68,10 @@ jobs:
             build_ref "$tag" "$tag"
           done
 
-          # Traileren hører til v1.0. Som vanlig MP4 spilles den rett i nettleseren.
-          git show v1.0:trailer/the-final-office-trailer.mp4 > "$SITE/v1.0/the-final-office-trailer.mp4"
+          # Traileren hører til v1.0, men hentes fra main. Der er første bilde byttet ut med
+          # thumbnailen, så den vises før avspilling også når en nettside bare får MP4-lenken.
+          git show origin/main:trailer/the-final-office-trailer.mp4 > "$SITE/v1.0/the-final-office-trailer.mp4"
+          git show origin/main:trailer/the-final-office-trailer.jpg > "$SITE/v1.0/the-final-office-trailer.jpg"
 
       - name: Lag versjonsoversikt
         run: |
